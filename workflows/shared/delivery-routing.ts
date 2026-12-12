@@ -1,4 +1,4 @@
-import { rankAccounts, readCodexAccounts, readT3Settings } from "./codex-routing.ts";
+import { rankAccounts, delegateAccounts, canContinueCodex, readT3Settings } from "./codex-routing.ts?parent=1";
 
 const gpt = (model, value) => ({ model, options: [{ id: "reasoningEffort", value }] });
 
@@ -166,7 +166,7 @@ export function buildCandidates({
   return [...result.values()];
 }
 
-export function deliveryRouter(runId) {
+export function deliveryRouter(runId, parentProviderInstanceId) {
   const ModelOptionSchema = Schema.Struct({ id: Schema.String, value: Schema.String });
   const ModelSpecSchema = Schema.Struct({
     instanceId: Schema.String,
@@ -213,7 +213,7 @@ export function deliveryRouter(runId) {
         const enabledProviders = enabledProvidersFromSettings(settings);
         const excludedFamilies = opts.excludedFamilies ?? [];
         const rankedCodex = excludedFamilies.includes("codex") || exhaustedBuckets.has("provider:codex")
-          ? [] : await readCodexAccounts(null, null, settings);
+          ? [] : await delegateAccounts(parentProviderInstanceId, settings);
         const candidates = buildCandidates({
           role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily,
           avoidFamily, preferredModel, runSeed, excludedFamilies, recent: recentCodex,
@@ -235,6 +235,12 @@ export function deliveryRouter(runId) {
     for (let index = 0; index < plan.candidates.length; index += 1) {
       const candidate = plan.candidates[index];
       if (unavailable(candidate, exhaustedBuckets)) continue;
+      // Another attempt may have run for hours since the initial account snapshot.
+      if (index > 0 && familyOf(candidate) === "codex" &&
+          !(yield* canContinueCodex(stepName + "-retry-" + index, parentProviderInstanceId, candidate.instanceId))) {
+        failures.push("GPT fallback account no longer eligible");
+        continue;
+      }
       if (role === "implement" || role === "advanced") authors.add(familyOf(candidate));
       const attemptName = index === 0 ? stepName : `${stepName}-fallback-${index}`;
       const attempt = yield* T3.agent.try(attemptName, {
@@ -289,7 +295,9 @@ export function deliveryRouter(runId) {
       preferredModel = null,
       fallbackReason = null,
     } = opts;
-    if (!forceAlternate && previous?.thread && !unavailable(previous.model, exhaustedBuckets) && !opts.excludedFamilies?.includes(previous.family)) {
+    if (!forceAlternate && previous?.thread && !unavailable(previous.model, exhaustedBuckets) &&
+        !opts.excludedFamilies?.includes(previous.family) &&
+        (previous.family !== "codex" || (yield* canContinueCodex(stepName, parentProviderInstanceId, previous.model.instanceId)))) {
       if (role === "implement" || role === "advanced") authors.add(previous.family);
       const attempt = yield* T3.agent.try(stepName, {
         thread: previous.thread,

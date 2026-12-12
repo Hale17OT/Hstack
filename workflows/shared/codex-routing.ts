@@ -139,7 +139,26 @@ export async function readCodexAccounts(model, effort, settingsOverride = null) 
   return accounts.filter(Boolean);
 }
 
-export function codexRouter(runId) {
+// Resolve identity before model, effort or quota filtering. A second instance
+// can be signed into the same account. Never persist email in workflow steps.
+export async function delegateAccounts(parentProviderInstanceId, settings = null) {
+  settings ??= await readT3Settings();
+  const parent = settings.providerInstances?.[parentProviderInstanceId];
+  if (!parent?.driver || !parent.enabled) return [];
+  const accounts = await readCodexAccounts(null, null, settings);
+  if (parent.driver !== "codex") return accounts;
+  const reserved = accounts.find(a => a.instanceId === parentProviderInstanceId)?.identity;
+  if (!reserved) return [];
+  return accounts.filter(a => a.identity && a.identity !== reserved && a.instanceId !== parentProviderInstanceId);
+}
+
+export function* canContinueCodex(name, parentProviderInstanceId, instanceId) {
+  return yield* T3.step(name + "-check-account", { returns: Schema.Boolean },
+    Effect.promise(async () => (await delegateAccounts(parentProviderInstanceId))
+      .some(a => a.instanceId === instanceId)));
+}
+
+export function codexRouter(runId, parentProviderInstanceId) {
   // Each replay rebuilds recency from the stored selections in stage order.
   const recent = [];
   const offset = [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0) %
@@ -149,7 +168,8 @@ export function codexRouter(runId) {
     const instanceId = yield* T3.step(`${name}-codex-account`, {
       returns: Schema.NullOr(Schema.String),
     }, Effect.promise(async () => {
-      const accounts = await readCodexAccounts(model.model, effort);
+      const accounts = (await delegateAccounts(parentProviderInstanceId))
+        .filter(a => a.supports.includes(model.model + ":" + effort));
       return rankAccounts(accounts, recent, offset)[0]?.instanceId ?? null;
     }));
     if (instanceId === null) {

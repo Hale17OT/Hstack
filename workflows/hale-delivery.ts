@@ -1,5 +1,5 @@
 // Usage-aware delivery workflows with cross-provider fallback routing.
-import { deliveryRouter } from "./shared/delivery-routing.ts";
+import { deliveryRouter } from "./shared/delivery-routing.ts?parent=1";
 import { uiBuild, uiDesign, uiPlanning, uiReview } from "./shared/ui-delivery.ts";
 
 import { journeyDesign, journeyPlanning, journeyVerification } from "./shared/journey-delivery.ts";
@@ -7,7 +7,7 @@ import { operationsBuild, operationsPlanning, operationsReview } from "./shared/
 
 const { workflow, ask, stop, title, within } = T3;
 
-const Payload = Schema.Struct({ project: Schema.String, task: Schema.String });
+const Payload = Schema.Struct({ project: Schema.String, task: Schema.String, parentProviderInstanceId: Schema.String });
 const TextList = Schema.Array(Schema.String);
 const Specialties = {
   engineering: Schema.Literals(["standard", "advanced", "mixed"]),
@@ -355,11 +355,11 @@ function* deliverProject(project, context, router) {
 }
 
 function delivery(name, version, execute) {
-  return workflow(name, { version, payload: Payload }, Effect.fn(function* ({ project, task }, run) {
+  return workflow(name, { version, payload: Payload }, Effect.fn(function* ({ project, task, parentProviderInstanceId }, run) {
     if (!project.trim() || !task.trim()) return yield* stop("Provide a T3 project ID or absolute folder path and a brief.");
     yield* title(task.trim());
     const context = brief(section("User brief and references", task), guardrails);
-    const router = deliveryRouter(run.id);
+    const router = deliveryRouter(run.id, parentProviderInstanceId);
     return yield* within("hale-delivery-checkout", { limit: 1 }, Effect.gen(function* () {
       return yield* execute(project, context, router);
     }));
@@ -367,6 +367,6 @@ function delivery(name, version, execute) {
 }
 
 export default [
-  delivery("task-delivery", 7, deliverTask),
-  delivery("project-delivery", 8, deliverProject),
+  delivery("task-delivery", 8, deliverTask),
+  delivery("project-delivery", 9, deliverProject),
 ];

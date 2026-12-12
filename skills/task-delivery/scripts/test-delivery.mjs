@@ -35,7 +35,7 @@ test("reviewer exclusions and preferred model on a new account",()=>{
 });
 globalThis.Schema={Struct:s=>s,Array:s=>[s],optional:s=>s,Literals:s=>s,String:"string",Boolean:"boolean"};
 globalThis.Effect={fn:f=>f,gen:f=>f(),promise:f=>f};
-globalThis.settings={providerInstances:Object.fromEntries(["a","b","claudeAgent","antigravity"].map(id=>[id,{enabled:true}]))};
+globalThis.settings={providerInstances:Object.fromEntries(["a","b","claudeAgent","antigravity"].map(id=>[id,{enabled:true,driver:id==="claudeAgent"?"claudeAgent":"codex"}]))};
 let calls,seen,config;
 const evidence={summary:"done",checks:["observed"],reproduce:"open",blocker:"",artifactPaths:["scene"]};
 globalThis.T3={
@@ -45,6 +45,8 @@ globalThis.T3={
   step:function*(name,opts,fn){return yield fn()},
   agent:{try:function*(name,opts){
     assert(!seen.has(name),name); seen.add(name);
+    const instanceId=opts.model?.instanceId ?? opts.thread.instanceId;
+    assert(!config.forbidden?.includes(instanceId));
     const model=opts.model?.model || opts.thread.model;
     calls.push([name,model]);
     if(config.fail?.[name])return {outcome:"failed",reason:config.fail[name]};
@@ -54,13 +56,13 @@ globalThis.T3={
       const fail=config.fixes-->0;
       value={...evidence,verdict:fail?"changes-requested":"pass",findings:fail?["bug"]:[],renderedEvidence:config.blind?[]:["desktop"],recurring:true,advancedFix:!!config.creative};
     }
-    return {outcome:"done",thread:{model},value};
+    return {outcome:"done",thread:{model,instanceId},value};
   }}
 };
 const {default:workflows}=await import(pathToFileURL(join(base,"hale-delivery.ts")));
 async function run(i,c={}){
-  calls=[];seen=new Set();config=c;globalThis.accounts=c.noGPT?[]:c.second?[account,{...account,instanceId:"b",identity:"b",index:1,used:30}]:[account];
-  const it=workflows[i].run({project:"fixture",task:"test"},{id:"demo"});
+  calls=[];seen=new Set();config=c;globalThis.accounts=c.pool ?? (c.noGPT?[]:c.second?[account,{...account,instanceId:"b",identity:"b",index:1,used:30}]:[account]);
+  const it=workflows[i].run({project:"fixture",task:"test",parentProviderInstanceId:c.parent ?? "claudeAgent"},{id:"demo"});
   let step=it.next();
   while(!step.done)step=it.next(await step.value);
   return step.value;
@@ -108,4 +110,19 @@ test("routine continuation falls back across accounts before changing GPT model"
 });
 test("Astra review eligible for Claude work",async()=>{
   assert.equal(pick("review-astra",{excludedFamilies:["claude"]})[0],astra);
+});
+const {delegateAccounts}=await import(pathToFileURL(file));
+test("parent excluded across both workflows including fixes and continuations",async()=>{
+  for(const i of [0,1]) await run(i,{second:true,parent:"a",forbidden:["a"],fixes:1,substantial:true});
+});
+test("identity aliases, missing parent, and non-GPT supervision",async()=>{
+  globalThis.accounts=[account,{...account,instanceId:"b"}];
+  for(const id of ["a","b","unknown",undefined]) assert.deepEqual(await delegateAccounts(id),[]);
+  assert.equal((await delegateAccounts("claudeAgent")).length,2);
+  globalThis.accounts=[account];
+  assert.deepEqual(await delegateAccounts("b"),[]);
+});
+test("last remaining account cannot be borrowed after quota failure",async()=>{
+  await run(0,{second:true,parent:"a",forbidden:["a"],substantial:false,fail:{"implement-and-verify":"account usage limit"}});
+  assert([opus,neon].includes(calls[2][1]));
 });

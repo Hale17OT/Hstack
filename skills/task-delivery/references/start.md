@@ -1,6 +1,8 @@
 # Starting a T3 delivery run
 
-Use the T3 workflow start tool if available. Pass the workflow name, an input object with `project` and `task` strings, and one unique idempotency key. Keep the same key when retrying the same request.
+Use the T3 workflow start tool if available. Pass the workflow name, an input object with `project`, `task` and `parentProviderInstanceId` strings, and one unique idempotency key. Keep the same key when retrying the same request.
+
+Use the supervising thread's actual provider instance ID from the [account check](../SKILL.md#route-by-the-work), including for non-GPT parents. Never substitute a child ID, model name or email. Use `unknown` if unresolved, which disables GPT delegates. Start a new run if supervision transfers to a different account.
 
 For the CLI, write exactly that input object to a UTF-8 temporary JSON file using a file-write tool or a literal shell here-string. Call the [launcher](../scripts/start_delivery.py) by absolute path with `python <script> <workflow> --input-file <file> --key <key>`. It passes the brief to the installed CLI as a single argument, including on Windows. Clean up the temporary input after the call.
 
