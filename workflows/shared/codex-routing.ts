@@ -5,7 +5,6 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 
-const defaultProviderIds = [];
 const home = homedir();
 const t3Home = process.env.T3CODE_HOME || join(home, ".t3");
 const clientName = "T3 Code";
@@ -18,17 +17,8 @@ export async function readT3Settings() {
 
 export function enabledCodexProviderIds(settings) {
   const instances = settings?.providerInstances ?? {};
-  const ordered = [];
-  for (const id of defaultProviderIds) {
-    const entry = instances[id];
-    if (entry?.enabled && entry.driver === "codex") ordered.push(id);
-  }
-  for (const [id, entry] of Object.entries(instances)) {
-    if (!ordered.includes(id) && entry?.enabled && entry.driver === "codex") {
-      ordered.push(id);
-    }
-  }
-  return ordered;
+  return Object.keys(instances).filter(id =>
+    instances[id]?.enabled && instances[id].driver === "codex");
 }
 
 function codexExecutable() {
@@ -113,7 +103,11 @@ async function probe(config, model, effort) {
 }
 
 export function rankAccounts(accounts, recent, offset, excluded = new Set()) {
-  const count = Math.max(accounts.length, defaultProviderIds.length, 1);
+  // Parent exclusion and unavailable providers can leave gaps in the original indexes.
+  const count = Math.max(accounts.length, 1);
+  const positions = new Map(accounts.map((a, i) => [a.instanceId, i]));
+  const rotation = offset % count;
+  const order = a => (positions.get(a.instanceId) - rotation + count) % count;
   const identities = new Map(accounts.map((account) => [account.instanceId, account.identity]));
   const recentIdentities = recent.map((instanceId) => identities.get(instanceId));
   return accounts
@@ -121,8 +115,7 @@ export function rankAccounts(accounts, recent, offset, excluded = new Set()) {
     .sort((a, b) =>
       (a.used ?? 100) - (b.used ?? 100) ||
       recentIdentities.lastIndexOf(a.identity) - recentIdentities.lastIndexOf(b.identity) ||
-      (a.index - offset + count) % count -
-      (b.index - offset + count) % count)
+      order(a) - order(b))
     .filter((account, index, ranked) =>
       ranked.findIndex((candidate) => candidate.identity === account.identity) === index);
 }
@@ -161,8 +154,7 @@ export function* canContinueCodex(name, parentProviderInstanceId, instanceId) {
 export function codexRouter(runId, parentProviderInstanceId) {
   // Each replay rebuilds recency from the stored selections in stage order.
   const recent = [];
-  const offset = [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0) %
-    defaultProviderIds.length;
+  const offset = [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0);
   return function* select(name, model) {
     const effort = model.options?.find((option) => option.id === "reasoningEffort")?.value;
     const instanceId = yield* T3.step(`${name}-codex-account`, {

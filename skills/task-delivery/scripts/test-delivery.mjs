@@ -1,4 +1,4 @@
-// Run with node --test test.mjs. Use a disposable copy so no live accounts or agents run.
+// Run with node skills/task-delivery/scripts/test-delivery.mjs workflows. Use a disposable copy so no live accounts or agents run.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
@@ -137,4 +137,16 @@ test("paid Fable is opt-in including retries",()=>{
   }
   assert.equal(pick("review-critical")[0],opus);
   assert.equal(classifyFailure("Fable 5.2 requires usage credits"),"model");
+});
+
+test("discover configured providers and rotate tied delegates after parent exclusion", async () => {
+  const { enabledCodexProviderIds, rankAccounts } = await import(pathToFileURL(file));
+  const enabled = { driver: "codex", enabled: true };
+  assert.deepEqual(enabledCodexProviderIds({providerInstances: {
+    east: enabled, off: {...enabled, enabled:false}, other: {driver:"other", enabled:true}, west: enabled
+  }}), ["east","west"]);
+  const pool = [account, {...account, index:2, instanceId:"b", identity:"b"}];
+  assert.equal(rankAccounts(pool, [], 1001)[0].instanceId, "b");
+  assert.equal(rankAccounts(pool, [], 1002)[0].instanceId, "a");
+  assert.deepEqual(rankAccounts([], [], 1), []);
 });
