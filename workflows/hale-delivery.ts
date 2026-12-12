@@ -7,7 +7,7 @@ import { operationsBuild, operationsPlanning, operationsReview } from "./shared/
 
 const { workflow, ask, stop, title, within } = T3;
 
-const Payload = Schema.Struct({ project: Schema.String, task: Schema.String, parentProviderInstanceId: Schema.String });
+const Payload = Schema.Struct({ project: Schema.String, task: Schema.String, parentProviderInstanceId: Schema.String, allowFable: Schema.optional(Schema.Boolean) });
 const TextList = Schema.Array(Schema.String);
 const Specialties = {
   engineering: Schema.Literals(["standard", "advanced", "mixed"]),
@@ -65,7 +65,7 @@ const Assessment = Schema.Struct({ summary: Schema.String, checks: TextList, blo
 const advanced = work => work.creative || work.engineering !== "standard";
 
 function reviewer(work, risk = "") {
-  if (work.critical) return "review-fable";
+  if (work.critical) return "review-critical";
   if (work.performance) return "review-neon";
   if (work.creative) return "review-astra";
   if (advanced(work)) return "review-engineering";
@@ -355,11 +355,11 @@ function* deliverProject(project, context, router) {
 }
 
 function delivery(name, version, execute) {
-  return workflow(name, { version, payload: Payload }, Effect.fn(function* ({ project, task, parentProviderInstanceId }, run) {
+  return workflow(name, { version, payload: Payload }, Effect.fn(function* ({ project, task, parentProviderInstanceId, allowFable }, run) {
     if (!project.trim() || !task.trim()) return yield* stop("Provide a T3 project ID or absolute folder path and a brief.");
     yield* title(task.trim());
     const context = brief(section("User brief and references", task), guardrails);
-    const router = deliveryRouter(run.id, parentProviderInstanceId);
+    const router = deliveryRouter(run.id, parentProviderInstanceId, allowFable);
     return yield* within("hale-delivery-checkout", { limit: 1 }, Effect.gen(function* () {
       return yield* execute(project, context, router);
     }));
@@ -367,6 +367,6 @@ function delivery(name, version, execute) {
 }
 
 export default [
-  delivery("task-delivery", 8, deliverTask),
-  delivery("project-delivery", 9, deliverProject),
+  delivery("task-delivery", 9, deliverTask),
+  delivery("project-delivery", 10, deliverProject),
 ];

@@ -73,6 +73,7 @@ const TRANSIENT_PATTERN =
 
 export function classifyFailure(reason) {
   const text = String(reason || "");
+  if (/requires usage credits|insufficient credits/i.test(text)) return "model";
   if (/schema (?:mismatch|validation)|did not match required schema|tests? failed|assertion failed/i.test(text)) return "fatal";
   if (/account (?:usage limit|quota)|shared (?:usage limit|quota)/i.test(text)) return "exhausted";
   if (/unknown model|model[_ -]not[_ -]found|(?:no|lack) access to (?:the )?model|model.{0,70}(?:not supported|unsupported|not available|not enabled|not allowed|access denied|usage limit|quota)|(?:quota|usage limit) for (?:the )?(?:model|gpt-|claude-|gemini-)/i.test(text)) return "model";
@@ -104,7 +105,7 @@ function unavailable(spec, blocked) {
     blocked.has("provider:" + providerKey(spec));
 }
 
-function routes(role, last, avoid, seed) {
+function routes(role, last, avoid, seed, allowFable) {
   const m = MODELS;
   const opus = [m.opusMedium, m.opusAntigravityMedium];
   const high = [m.opusHigh, m.opusAntigravityHigh];
@@ -121,8 +122,10 @@ function routes(role, last, avoid, seed) {
     case "prototype": return [m.astraHigh, ...high, m.neonHigh];
     case "diagnose": return [m.neonMedium, m.astraHigh, m.solHigh, ...opus];
     case "escalate":
-    case "review-fable": return [m.fableHigh, m.astraHigh, ...high, m.neonHigh];
-    case "review-engineering": return [m.astraHigh, m.fableHigh, ...high, m.neonHigh];
+    case "review-critical": return allowFable === true
+      ? [m.fableHigh, m.astraHigh, ...high, m.neonHigh]
+      : [...high, m.astraHigh, m.neonHigh];
+    case "review-engineering": return [m.astraHigh, ...(allowFable === true ? [m.fableHigh] : []), ...high, m.neonHigh];
     case "review-astra": return [m.astraHigh, ...high, m.neonHigh];
     case "review-opus": return [...opus, m.astraMedium, m.neonMedium];
     case "review-opus-high": return [...high, m.astraHigh, m.neonHigh];
@@ -135,9 +138,9 @@ function routes(role, last, avoid, seed) {
 export function buildCandidates({
   role, rankedCodex = [], enabledProviders, exhaustedBuckets = new Set(),
   lastFallbackFamily, avoidFamily, preferredModel, runSeed = 0, excludedFamilies = [],
-  recent = [], offset = 0,
+  recent = [], offset = 0, allowFable = false,
 }) {
-  const choices = routes(role, lastFallbackFamily, avoidFamily, runSeed);
+  const choices = routes(role, lastFallbackFamily, avoidFamily, runSeed, allowFable);
   const excluded = new Set(excludedFamilies);
   if (role.startsWith("review-") && avoidFamily) excluded.add(avoidFamily);
   // Retry the reporting model on any eligible account before changing models.
@@ -151,6 +154,7 @@ export function buildCandidates({
   }
   const result = new Map();
   for (const choice of choices) {
+    if (allowFable !== true && choice.model === MODELS.fableHigh.model) continue;
     if (excluded.has(familyOf(choice))) continue;
     const add = spec => {
       if (enabledProviders && !enabledProviders.has(spec.instanceId)) return;
@@ -166,7 +170,7 @@ export function buildCandidates({
   return [...result.values()];
 }
 
-export function deliveryRouter(runId, parentProviderInstanceId) {
+export function deliveryRouter(runId, parentProviderInstanceId, allowFable = false) {
   const ModelOptionSchema = Schema.Struct({ id: Schema.String, value: Schema.String });
   const ModelSpecSchema = Schema.Struct({
     instanceId: Schema.String,
@@ -215,11 +219,11 @@ export function deliveryRouter(runId, parentProviderInstanceId) {
         const rankedCodex = excludedFamilies.includes("codex") || exhaustedBuckets.has("provider:codex")
           ? [] : await delegateAccounts(parentProviderInstanceId, settings);
         const candidates = buildCandidates({
-          role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily,
+          role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily, allowFable,
           avoidFamily, preferredModel, runSeed, excludedFamilies, recent: recentCodex,
           offset: runSeed % Math.max(rankedCodex.length, 1),
         });
-        const primary = preferredModel ?? routes(role, lastFallbackFamily, avoidFamily, runSeed)
+        const primary = preferredModel ?? routes(role, lastFallbackFamily, avoidFamily, runSeed, allowFable)
           .find(spec => !excludedFamilies.includes(familyOf(spec)));
         return { candidates, primary: primary?.model ?? "" };
       }),

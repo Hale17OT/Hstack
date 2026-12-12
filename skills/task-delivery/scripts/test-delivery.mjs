@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 const base = mkdtempSync(join(tmpdir(),"delivery-tests-"));
-cpSync(process.argv[2] || join(import.meta.dirname,"workflows"), base, {recursive:true});
+cpSync(process.argv[2] || join(process.env.USERPROFILE,".t3/workflows"), base, {recursive:true});
 const file = join(base,"shared/codex-routing.ts");
 writeFileSync(file,readFileSync(file,"utf8")
   .replace("function readT3Settings() {","function readT3Settings() { return globalThis.settings;")
@@ -27,7 +27,7 @@ test("model access, headroom, and shared vs separate quotas",()=>{
   assert.equal(classifyFailure("invalid schema"),"fatal");
 });
 test("reviewer exclusions and preferred model on a new account",()=>{
-  assert.deepEqual(pick("review-fable",{excludedFamilies:["codex","claude"]}),[neon]);
+  assert.deepEqual(pick("review-critical",{excludedFamilies:["codex","claude"]}),[neon]);
   assert.deepEqual(pick("review-astra",{excludedFamilies:["codex","claude","neon"]}),[]);
   assert.equal(pick("review-opus",{preferredModel:{...m.astraHigh,instanceId:"b"}})[0],astra);
   assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"neon"})[0],opus);
@@ -62,7 +62,7 @@ globalThis.T3={
 const {default:workflows}=await import(pathToFileURL(join(base,"hale-delivery.ts")));
 async function run(i,c={}){
   calls=[];seen=new Set();config=c;globalThis.accounts=c.pool ?? (c.noGPT?[]:c.second?[account,{...account,instanceId:"b",identity:"b",index:1,used:30}]:[account]);
-  const it=workflows[i].run({project:"fixture",task:"test",parentProviderInstanceId:c.parent ?? "claudeAgent"},{id:"demo"});
+  const it=workflows[i].run({allowFable:c.allowFable,project:"fixture",task:"test",parentProviderInstanceId:c.parent ?? "claudeAgent"},{id:"demo"});
   let step=it.next();
   while(!step.done)step=it.next(await step.value);
   return step.value;
@@ -78,13 +78,14 @@ test("missing visual evidence blocks expansion",async()=>{
 });
 test("recurring findings escalate after two fixes and recheck beyond three",async()=>{
   await run(0,{creative:true,fixes:4});
-  assert.equal(calls.find(c=>c[0]==="diagnose-recurring-3")[1],fable);
+  assert.equal(calls.find(c=>c[0]==="diagnose-recurring-3")[1],opus);
   assert.equal(calls.filter(c=>c[0].startsWith("verify-review")&&c[1]===opus).length,4);
   assert.equal(calls.filter(c=>c[0].startsWith("fix-")&&c[1]===astra).length,4);
 });
 test("performance and high risk",async()=>{
   await run(0,{performance:true});assert.deepEqual(calls.map(c=>c[1]),[sol,neon,sol,neon]);
-  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[sol,fable,sol,fable]);
+  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[sol,opus,sol,opus]);
+  await run(0,{critical:true,allowFable:true});assert.deepEqual(calls.map(c=>c[1]),[sol,fable,sol,fable]);
 });
 test("model-only denial allows Astra on same account",async()=>{
   const result=await run(0,{fail:{"implement-and-verify":"model not supported"}});
@@ -125,4 +126,15 @@ test("identity aliases, missing parent, and non-GPT supervision",async()=>{
 test("last remaining account cannot be borrowed after quota failure",async()=>{
   await run(0,{second:true,parent:"a",forbidden:["a"],substantial:false,fail:{"implement-and-verify":"account usage limit"}});
   assert([opus,neon].includes(calls[2][1]));
+});
+
+test("paid Fable is opt-in including retries",()=>{
+  for(const role of ["review-critical","review-engineering","escalate"]){
+    assert(!pick(role).includes(fable));
+    assert(!pick(role,{preferredModel:m.fableHigh}).includes(fable));
+    assert(pick(role,{allowFable:true}).includes(fable));
+    assert(!pick(role,{allowFable:true,excludedFamilies:["claude"]}).includes(fable));
+  }
+  assert.equal(pick("review-critical")[0],opus);
+  assert.equal(classifyFailure("Fable 5.2 requires usage credits"),"model");
 });
