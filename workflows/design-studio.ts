@@ -9,7 +9,8 @@ const S = Schema.String;
 const Payload = Schema.Struct({
   project: S, task: S, parentProviderInstanceId: S,
   tool: Schema.Literals(["figma", "penpot"]), destination: S,
-  writer: Schema.Literals(["astra", "fable"]),
+  writer: Schema.Literals(["astra", "opus", "fable"]),
+  allowFable: Schema.optional(Schema.Boolean),
 });
 const result = fields => Schema.Struct({ ...fields, blocker: S });
 const Baseline = result({ target: S, render: S, criteria: S, canEdit: Schema.Boolean });
@@ -22,24 +23,26 @@ const clean = v => v.approve && !v.changes.trim();
 
 function* studio(input, run) {
   const { project, task, parentProviderInstanceId, tool, destination, writer } = input;
-  if (Object.values(input).some(v => !v.trim()) || parentProviderInstanceId === "unknown")
+  if (Object.values(input).some(v => typeof v === "string" && !v.trim()) || parentProviderInstanceId === "unknown")
     return yield* T3.stop("Provide the actual supervising provider, project, brief, tool, destination and writer.");
+  if (writer === "fable" && input.allowFable !== true)
+    return yield* T3.stop("Fable writing requires explicit paid credit opt-in (allowFable).");
+  const partner = input.allowFable === true && writer !== "opus" ? "fable" : "opus";
   yield* T3.title("Design Studio · " + task.slice(0, 90));
   const guide = yield* T3.step("studio-guide", { returns: S }, Effect.promise(() =>
     readFile(join(homedir(), ".agents/skills/design-studio/references/studio.md"), "utf8")));
   const select = codexRouter(run.id, parentProviderInstanceId);
   const context = { task, tool, destination, run: run.id };
-  const partner = "fable";
   let fallback = null;
   const active = who => who === "fable" && fallback ? "opus" : who;
   function* stage(name, who, returns, instruction, data, write = false) {
     const actor = active(who);
-    const step = actor === "opus" ? (name.includes("fable") ? name.replace("fable", "opus") : name + "-opus") : name;
+    const step = actor === "opus" && fallback ? (name.includes("fable") ? name.replace("fable", "opus") : name + "-opus") : name;
     const model = actor === "astra" ? yield* select(step, MODELS.astraHigh)
       : actor === "opus" ? MODELS.opusHigh : MODELS.fableHigh;
     const brief = [
       write ? "Only edit the approved run-owned design in the stated destination." : "Read-only. No canvas mutations.",
-      guide, actor === "opus" ? "Opus 5.5 High replaces Fable. Evaluate independently. Before passing rendered review, also explicitly ratify the exact specification in evidence or block." : "",
+      guide, actor === "opus" && fallback ? "Opus 5.5 High replaces Fable. Evaluate independently. Before passing rendered review, also explicitly ratify the exact specification in evidence or block." : "",
       instruction, JSON.stringify({ ...context, ...data }),
       "Return concise structured fields. Use empty blocker on success. If blocked explain why in blocker. Never invent evidence.",
     ].join("\n\n");
@@ -125,7 +128,7 @@ function* studio(input, run) {
   return yield* T3.stop("Design incomplete at " + canvas.target + " " + canvas.nodes + ". " + review.findings);
 }
 
-export default [T3.workflow("design-studio", { version: 2, payload: Payload },
+export default [T3.workflow("design-studio", { version: 3, payload: Payload },
   Effect.fn(function* (input, run) {
     return yield* T3.within("hale-design-canvas", { limit: 1 }, Effect.gen(function* () {
       return yield* studio(input, run);

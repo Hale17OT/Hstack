@@ -38,14 +38,14 @@ globalThis.T3 = {
 const [run] = (await load("design-studio.ts")).default;
 async function simulate(opts={}) {
   calls=[];options=opts;
-  const it=run({project:"test",task:"revamp",parentProviderInstanceId:opts.parent||"test",writer:opts.writer||"astra",tool:"penpot",destination:"file/page"},{id:"test"});
+  const it=run({allowFable:opts.allowFable,project:"test",task:"revamp",parentProviderInstanceId:opts.parent||"test",writer:opts.writer||"astra",tool:"penpot",destination:"file/page"},{id:"test"});
   let step=it.next();
   while(!step.done) step=it.next(await step.value);
   return step.value;
 }
 const writes=()=>calls.filter(c=>c.name.startsWith("canvas"));
 test("independent pitches, same proposal, Fable writes and Astra inspects",async()=>{
-  await simulate({writer:"fable"});
+  await simulate({allowFable:true,writer:"fable"});
   assert(!calls[2].brief.includes("pitch-astra"));
   assert.equal(calls.length,8);
   assert.equal(calls[4].brief.split("\n\n").at(-2),calls[5].brief.split("\n\n").at(-2));
@@ -53,9 +53,9 @@ test("independent pitches, same proposal, Fable writes and Astra inspects",async
   assert.equal(calls.at(-1).model.model,"gpt-6.3-astra");
 });
 test("conditional approval resets both votes",async()=>{
-  await simulate({edit:(n,v)=>{if(n==="vote-fable-r1")v.changes="fix"}});
+  await simulate({edit:(n,v)=>{if(n==="vote-opus-r1")v.changes="fix"}});
   assert.equal(calls.filter(c=>c.name.startsWith("vote")).length,4);
-  assert.equal(calls.at(-3).name,"vote-fable-r2");
+  assert.equal(calls.at(-3).name,"vote-opus-r2");
 });
 const dispute=(n,v)=>{if(/^vote-astra-r[123]$/.test(n))Object.assign(v,{approve:false,changes:"fix"})};
 test("deadlock never writes",async()=>{
@@ -99,7 +99,7 @@ if(process.argv[2])test("real account selector, simulated agents",async()=>{
 
 const credit = "Fable 5.2 requires usage credits. Switch to another model";
 for(const stage of ["pitch-fable","vote-fable-r1","inspect-render-0"])test("credit rejection at "+stage,async()=>{
-  const r=await simulate({fail:{[stage]:credit}});
+  const r=await simulate({allowFable:true,fail:{[stage]:credit}});
   assert.equal(r.reviewer,"opus");
   assert.equal(r.fallback.stage,stage);
   assert.equal(writes().length,1);
@@ -111,21 +111,38 @@ for(const stage of ["pitch-fable","vote-fable-r1","inspect-render-0"])test("cred
   if(stage==="vote-fable-r1")assert.equal(rest[0].brief.split("\n\n").at(-2),calls[4].brief.split("\n\n").at(-2));
 });
 for(const stage of ["inspect-penpot","pitch-fable"])test("Claude writer blocked at "+stage,async()=>{
-  const r=await simulate({writer:"fable",fail:{[stage]:"Claude API rate limit reached"}});
+  const r=await simulate({allowFable:true,writer:"fable",fail:{[stage]:"Claude API rate limit reached"}});
   assert.equal(r.writer,"opus");
   assert.equal(r.reviewer,"astra");
   assert(calls.some(c=>c.name.startsWith("inspect-")&&c.model.model==="claude-opus-5-5"));
   assert.equal(writes()[0].model.model,"claude-opus-5-5");
 });
 test("no replay after a write failure",async()=>{
-  await assert.rejects(simulate({writer:"fable",fail:{"canvas-0":credit}}),/partial work/);
+  await assert.rejects(simulate({allowFable:true,writer:"fable",fail:{"canvas-0":credit}}),/partial work/);
   assert.equal(writes().length,1);
 });
 test("Opus also blocked",async()=>{
-  await assert.rejects(simulate({fail:{"pitch-fable":credit,"pitch-opus":"usage limit"}}),/pitch-opus failed/);
+  await assert.rejects(simulate({allowFable:true,fail:{"pitch-fable":credit,"pitch-opus":"usage limit"}}),/pitch-opus failed/);
   assert.equal(writes().length,0);
 });
 for(const reason of ["MCP 403","schema mismatch","cancelled"])test("no substitution for "+reason,async()=>{
-  await assert.rejects(simulate({fail:{"pitch-fable":reason}}),/pitch-fable failed/);
+  await assert.rejects(simulate({allowFable:true,fail:{"pitch-fable":reason}}),/pitch-fable failed/);
   assert.equal(calls.length,3);
+});
+
+for(const writer of ["astra","opus"])test("default pair with "+writer+" writing",async()=>{
+  const r=await simulate({writer});
+  assert.equal(r.writer,writer);
+  assert.equal(r.reviewer,writer==="astra"?"opus":"astra");
+  assert.equal(r.fallback,null);
+  assert(r.approved.votes.opus.approve);
+  assert(calls.every(c=>["claude-opus-5-5","gpt-6.3-astra"].includes(c.model.model)));
+});
+test("no Fable when Opus fails",async()=>{
+  await assert.rejects(simulate({fail:{"pitch-opus":"usage limit"}}),/pitch-opus failed/);
+  assert(!calls.some(c=>c.model.model.includes("fable")));
+});
+test("Fable writer requires consent",async()=>{
+  await assert.rejects(simulate({writer:"fable"}),/opt-in/);
+  assert.equal(calls.length,0);
 });

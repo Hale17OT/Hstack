@@ -15,12 +15,14 @@ parser.add_argument("--key", required=True)
 args = parser.parse_args()
 payload = json.loads(args.input_file.read_text(encoding="utf-8-sig"))
 fields = {"project", "task", "tool", "destination", "writer", "parentProviderInstanceId"}
-if not isinstance(payload, dict) or set(payload) != fields or not all(
-    isinstance(v, str) and v.strip() for v in payload.values()
+if not isinstance(payload, dict) or set(payload) - {"allowFable"} != fields or type(payload.get("allowFable", False)) is not bool or not all(
+    isinstance(v, str) and v.strip() for k, v in payload.items() if k != "allowFable"
 ):
     parser.error("Expected nonempty strings for " + ", ".join(sorted(fields)))
-if payload["tool"] not in ("penpot", "figma") or payload["writer"] not in ("astra", "fable"):
-    parser.error("Expected penpot or figma and astra or fable")
+if payload["tool"] not in ("penpot", "figma") or payload["writer"] not in ("astra", "opus", "fable"):
+    parser.error("Expected penpot or figma and astra, opus or fable")
+if payload["writer"] == "fable" and not payload.get("allowFable"):
+    parser.error("Fable requires explicit paid credit opt-in")
 parent = payload["parentProviderInstanceId"]
 if parent == "unknown":
     parser.error("Resolve the supervising provider first")
