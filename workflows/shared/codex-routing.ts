@@ -88,14 +88,18 @@ async function probe(config, model, effort) {
     const account = identity.account;
     if (account?.type !== "chatgpt" || !account.email) return null;
     const available = catalog.data.find((entry) => entry.model === model);
-    if (!available || (effort && !available.supportedReasoningEfforts?.some(
+    if (model && (!available || (effort && !available.supportedReasoningEfforts?.some(
       (option) => option.reasoningEffort === effort,
-    ))) return null;
+    )))) return null;
     const limits = usage?.rateLimitsByLimitId?.codex ?? usage?.rateLimits;
     const now = Date.now() / 1000;
     const windows = [limits?.primary, limits?.secondary].filter((window) =>
       Number.isFinite(window?.usedPercent) && (!window.resetsAt || window.resetsAt > now));
     return {
+      // A single catalog read covers all candidate models for this account.
+      ...(!model ? { supports: catalog.data.flatMap(entry =>
+        (entry.supportedReasoningEfforts ?? []).map(option =>
+          entry.model + ":" + option.reasoningEffort)) } : {}),
       identity: account.email.trim().toLowerCase(),
       used: windows.length ? Math.max(...windows.map((window) => window.usedPercent)) : null,
     };

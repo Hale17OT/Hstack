@@ -1,36 +1,13 @@
-import { readFile } from "node:fs/promises";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { rankAccounts, readCodexAccounts } from "./codex-routing.ts";
+import { rankAccounts, readCodexAccounts, readT3Settings } from "./codex-routing.ts";
 
-const t3Home = process.env.T3CODE_HOME || join(homedir(), ".t3");
-const defaultCodexProviderIds = [];
-
-async function readSettings() {
-  return JSON.parse(
-    (await readFile(join(t3Home, "userdata", "settings.json"), "utf8")).replace(/^\uFEFF/, ""),
-  );
-}
-
-function enabledCodexIdsFromSettings(settings) {
-  const instances = settings?.providerInstances ?? {};
-  const ordered = [];
-  for (const id of defaultCodexProviderIds) {
-    const entry = instances[id];
-    if (entry?.enabled && entry.driver === "codex") ordered.push(id);
-  }
-  for (const [id, entry] of Object.entries(instances)) {
-    if (!ordered.includes(id) && entry?.enabled && entry.driver === "codex") {
-      ordered.push(id);
-    }
-  }
-  return ordered;
-}
+const gpt = (model, value) => ({ model, options: [{ id: "reasoningEffort", value }] });
 
 export const MODELS = {
-  solRoutine: { model: "gpt-6.1-sol" },
-  solMedium: { model: "gpt-6.2-sol", options: [{ id: "reasoningEffort", value: "medium" }] },
-  solHigh: { model: "gpt-6.2-sol", options: [{ id: "reasoningEffort", value: "high" }] },
+  solMedium: gpt("gpt-6.2-sol", "medium"),
+  solHigh: gpt("gpt-6.2-sol", "high"),
+  astraMedium: gpt("gpt-6.3-astra", "medium"),
+  astraHigh: gpt("gpt-6.3-astra", "high"),
+  fableHigh: { instanceId: "claudeAgent", model: "claude-fable-5-2", options: [{ id: "effort", value: "high" }] },
   neonMedium: {
     instanceId: "antigravity",
     model: "gemini-4-neon",
@@ -61,19 +38,13 @@ export const MODELS = {
     model: "claude-opus-5-5",
     options: [{ id: "thought_level", value: "high" }],
   },
-  sonnetAntigravity: {
-    instanceId: "antigravity",
-    model: "claude-sonnet-5-5",
-    options: [{ id: "thought_level", value: "medium" }],
-  },
 };
 
 export function familyOf(spec) {
   if (!spec?.model) return "unknown";
   if (spec.model.startsWith("gpt-")) return "codex";
   if (spec.model.startsWith("gemini-")) return "neon";
-  if (spec.model.startsWith("claude-opus")) return "opus";
-  if (spec.model.startsWith("claude-sonnet")) return "sonnet";
+  if (spec.model.startsWith("claude-")) return "claude";
   return spec.instanceId || spec.model;
 }
 
@@ -102,6 +73,10 @@ const TRANSIENT_PATTERN =
 
 export function classifyFailure(reason) {
   const text = String(reason || "");
+  if (/schema (?:mismatch|validation)|did not match required schema|tests? failed|assertion failed/i.test(text)) return "fatal";
+  if (/account (?:usage limit|quota)|shared (?:usage limit|quota)/i.test(text)) return "exhausted";
+  if (/unknown model|model[_ -]not[_ -]found|(?:no|lack) access to (?:the )?model|model.{0,70}(?:not supported|unsupported|not available|not enabled|not allowed|access denied|usage limit|quota)|(?:quota|usage limit) for (?:the )?(?:model|gpt-|claude-|gemini-)/i.test(text)) return "model";
+  if (/provider (?:outage|unavailable)|service unavailable|\b503\b/i.test(text)) return "outage";
   if (EXHAUSTED_PATTERN.test(text)) return "exhausted";
   if (TRANSIENT_PATTERN.test(text)) return "transient";
   return "fatal";
@@ -120,160 +95,75 @@ function specKey(spec) {
   return `${spec.instanceId}|${spec.model}|${opts}`;
 }
 
-function expandCodex(baseSpec, rankedCodex) {
-  return rankedCodex.map((account) => ({
-    instanceId: account.instanceId,
-    model: baseSpec.model,
-    ...(baseSpec.options ? { options: baseSpec.options } : {}),
-  }));
+const modelKey = spec => bucketKey(spec) + "/" + spec.model;
+const providerKey = spec => spec.model.startsWith("gpt-") ? "codex" : spec.instanceId;
+const isBuild = role => ["plan", "routine", "implement", "advanced"].includes(role);
+
+function unavailable(spec, blocked) {
+  return blocked.has(bucketKey(spec)) || blocked.has(modelKey(spec)) ||
+    blocked.has("provider:" + providerKey(spec));
 }
 
-function alternatingBuildFallbacks({ lastFallbackFamily, avoidFamily, runSeed, fallbackTurn }) {
-  let neonFirst;
-  if (lastFallbackFamily === "neon") {
-    neonFirst = false;
-  } else if (lastFallbackFamily === "opus") {
-    neonFirst = true;
-  } else if (avoidFamily === "opus") {
-    neonFirst = true;
-  } else if (avoidFamily === "neon") {
-    neonFirst = false;
-  } else {
-    neonFirst = (runSeed + fallbackTurn) % 2 === 0;
+function routes(role, last, avoid, seed) {
+  const m = MODELS;
+  const opus = [m.opusMedium, m.opusAntigravityMedium];
+  const high = [m.opusHigh, m.opusAntigravityHigh];
+  const previous = last ?? avoid;
+  const neonFirst = previous ? previous === "claude" : seed % 2 === 0;
+  switch (role) {
+    case "routine":
+    case "plan":
+    case "implement":
+      return [m.solMedium, m.astraMedium, ...(neonFirst ? [m.neonMedium, ...opus] : [...opus, m.neonMedium])];
+    case "advanced":
+      return [m.astraHigh, m.solHigh, ...(neonFirst ? [m.neonHigh, ...high] : [...high, m.neonHigh])];
+    case "design": return [...opus, m.astraHigh, m.neonMedium];
+    case "prototype": return [m.astraHigh, ...high, m.neonHigh];
+    case "diagnose": return [m.neonMedium, m.astraHigh, m.solHigh, ...opus];
+    case "escalate":
+    case "review-fable": return [m.fableHigh, m.astraHigh, ...high, m.neonHigh];
+    case "review-engineering": return [m.astraHigh, m.fableHigh, ...high, m.neonHigh];
+    case "review-astra": return [m.astraHigh, ...high, m.neonHigh];
+    case "review-opus": return [...opus, m.astraMedium, m.neonMedium];
+    case "review-opus-high": return [...high, m.astraHigh, m.neonHigh];
+    case "review-systems": return [m.neonMedium, ...opus, m.astraHigh];
+    case "review-neon": return [m.neonMedium, m.astraHigh, ...opus];
+    default: throw new Error("Unknown delivery role " + role);
   }
-  return neonFirst
-    ? [MODELS.neonMedium, MODELS.opusMedium, MODELS.opusAntigravityMedium]
-    : [MODELS.opusMedium, MODELS.neonMedium, MODELS.opusAntigravityMedium];
 }
 
 export function buildCandidates({
-  role,
-  rankedCodex = [],
-  enabledProviders = null,
-  exhaustedBuckets = new Set(),
-  lastFallbackFamily = null,
-  avoidFamily = null,
-  preferredModel = null,
-  runSeed = 0,
-  fallbackTurn = 0,
+  role, rankedCodex = [], enabledProviders, exhaustedBuckets = new Set(),
+  lastFallbackFamily, avoidFamily, preferredModel, runSeed = 0, excludedFamilies = [],
+  recent = [], offset = 0,
 }) {
-  const isReview = role.startsWith("review-");
-  const raw = [];
-
-  if (preferredModel?.instanceId) {
-    raw.push(preferredModel);
+  const choices = routes(role, lastFallbackFamily, avoidFamily, runSeed);
+  const excluded = new Set(excludedFamilies);
+  if (role.startsWith("review-") && avoidFamily) excluded.add(avoidFamily);
+  // Retry the reporting model on any eligible account before changing models.
+  if (preferredModel) {
+    choices.unshift(preferredModel);
+    if (preferredModel.model === MODELS.opusMedium.model) {
+      const high = preferredModel.options[0].value === "high";
+      choices.splice(1, 0, ...(high ? [MODELS.opusHigh, MODELS.opusAntigravityHigh]
+        : [MODELS.opusMedium, MODELS.opusAntigravityMedium]));
+    }
   }
-
-  switch (role) {
-    case "routine":
-      raw.push(...expandCodex(MODELS.solRoutine, rankedCodex));
-      raw.push(...expandCodex(MODELS.solMedium, rankedCodex));
-      raw.push(...alternatingBuildFallbacks({ lastFallbackFamily, avoidFamily, runSeed, fallbackTurn }));
-      break;
-
-    case "implement":
-      raw.push(...expandCodex(MODELS.solMedium, rankedCodex));
-      raw.push(...alternatingBuildFallbacks({ lastFallbackFamily, avoidFamily, runSeed, fallbackTurn }));
-      break;
-
-    case "plan":
-      raw.push(
-        MODELS.sonnetAntigravity,
-        MODELS.neonMedium,
-        MODELS.opusMedium,
-        ...expandCodex(MODELS.solMedium, rankedCodex),
-        MODELS.opusAntigravityMedium,
-      );
-      break;
-
-    case "design":
-      raw.push(
-        MODELS.opusMedium,
-        MODELS.opusAntigravityMedium,
-        MODELS.neonMedium,
-        ...expandCodex(MODELS.solMedium, rankedCodex),
-      );
-      break;
-
-    case "review-opus":
-      raw.push(
-        MODELS.opusMedium,
-        MODELS.opusAntigravityMedium,
-        MODELS.neonMedium,
-        ...expandCodex(MODELS.solHigh, rankedCodex),
-        MODELS.sonnetAntigravity,
-      );
-      break;
-
-    case "review-opus-high":
-      raw.push(
-        MODELS.opusHigh,
-        MODELS.opusAntigravityHigh,
-        MODELS.neonHigh,
-        ...expandCodex(MODELS.solHigh, rankedCodex),
-      );
-      break;
-
-    case "review-neon":
-      raw.push(
-        MODELS.neonMedium,
-        MODELS.opusMedium,
-        MODELS.opusAntigravityMedium,
-        ...expandCodex(MODELS.solHigh, rankedCodex),
-      );
-      break;
-
-    case "review-sonnet":
-      raw.push(
-        MODELS.sonnetAntigravity,
-        MODELS.opusMedium,
-        MODELS.opusAntigravityMedium,
-        MODELS.neonMedium,
-        ...expandCodex(MODELS.solHigh, rankedCodex),
-      );
-      break;
-
-    case "review-codex":
-      raw.push(
-        ...expandCodex(MODELS.solRoutine, rankedCodex),
-        ...expandCodex(MODELS.solHigh, rankedCodex),
-        MODELS.opusMedium,
-        MODELS.neonMedium,
-        MODELS.opusAntigravityMedium,
-      );
-      break;
-
-    default:
-      throw new Error(`Unknown delivery routing role: ${role}`);
+  const result = new Map();
+  for (const choice of choices) {
+    if (excluded.has(familyOf(choice))) continue;
+    const add = spec => {
+      if (enabledProviders && !enabledProviders.has(spec.instanceId)) return;
+      if (!unavailable(spec, exhaustedBuckets)) result.set(specKey(spec), spec);
+    };
+    if (familyOf(choice) !== "codex") { add(choice); continue; }
+    const required = choice.model + ":" + choice.options[0].value;
+    const accounts = rankedCodex.filter(a => (!a.supports || a.supports.includes(required)) &&
+      !unavailable({ ...choice, instanceId: a.instanceId }, exhaustedBuckets));
+    const eligible = accounts.some(a => a.identity) ? rankAccounts(accounts, recent, offset) : accounts;
+    for (const a of eligible) add({ ...choice, instanceId: a.instanceId });
   }
-
-  const seen = new Set();
-  const filtered = [];
-  for (const spec of raw) {
-    if (!spec?.instanceId || !spec?.model) continue;
-    const key = specKey(spec);
-    if (seen.has(key)) continue;
-    if (enabledProviders && !enabledProviders.has(spec.instanceId)) continue;
-    if (exhaustedBuckets.has(bucketKey(spec))) continue;
-    if (isReview && avoidFamily && familyOf(spec) === avoidFamily) continue;
-    seen.add(key);
-    filtered.push(spec);
-  }
-  return filtered;
-}
-
-export function roleUsesCodex(role) {
-  return role === "routine" || role === "implement" || role === "plan" || role === "design" || role.startsWith("review-");
-}
-
-function codexProbeTarget(role) {
-  if (role === "routine" || role === "review-codex") {
-    return { model: "gpt-6.1-sol", effort: undefined };
-  }
-  if (role.startsWith("review-")) {
-    return { model: "gpt-6.2-sol", effort: "high" };
-  }
-  return { model: "gpt-6.2-sol", effort: "medium" };
+  return [...result.values()];
 }
 
 export function deliveryRouter(runId) {
@@ -285,14 +175,14 @@ export function deliveryRouter(runId) {
   });
   const RoutePlanSchema = Schema.Struct({
     candidates: Schema.Array(ModelSpecSchema),
-    codexAvailable: Schema.Boolean,
+    primary: Schema.String,
   });
 
   // Rebuilt deterministically from journaled step & agent results on every replay.
   const recentCodex = [];
   const exhaustedBuckets = new Set();
   const runSeed = [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0);
-  let fallbackTurn = 0;
+
   let lastFallbackFamily = null;
   const fallbackEvents = [];
 
@@ -300,57 +190,52 @@ export function deliveryRouter(runId) {
     const family = familyOf(spec);
     if (family === "codex") {
       recentCodex.push(spec.instanceId);
-    } else if (role === "implement" || role === "routine") {
-      fallbackTurn += 1;
+    } else if (isBuild(role) || role === "design" || role === "prototype") {
       lastFallbackFamily = family;
     }
   }
 
+  function markFailure(kind, spec) {
+    if (kind === "exhausted") exhaustedBuckets.add(bucketKey(spec));
+    if (kind === "model") exhaustedBuckets.add(modelKey(spec));
+    if (kind === "outage") exhaustedBuckets.add("provider:" + providerKey(spec));
+  }
+
+  // A failed writer can leave partial edits in the same checkout.
+  const authors = new Set();
   function* stage(stepName, project, role, returns, instructions, opts = {}) {
     const { avoidFamily = null, preferredModel = null, fallbackReason = null } = opts;
     const plan = yield* T3.step(
       `${stepName}-route`,
       { returns: RoutePlanSchema },
       Effect.promise(async () => {
-        const settings = await readSettings();
+        const settings = await readT3Settings();
         const enabledProviders = enabledProvidersFromSettings(settings);
-        const codexIds = enabledCodexIdsFromSettings(settings);
-        const excludedCodex = new Set(
-          codexIds.filter((id) => exhaustedBuckets.has(`codex:${id}`)),
-        );
-        let rankedCodex = [];
-        if (roleUsesCodex(role) && codexIds.some((id) => !excludedCodex.has(id))) {
-          const target = codexProbeTarget(role);
-          const accounts = (await readCodexAccounts(target.model, target.effort)).filter(
-            (account) => !excludedCodex.has(account.instanceId),
-          );
-          rankedCodex = rankAccounts(accounts, recentCodex, runSeed % Math.max(codexIds.length, 1));
-        }
+        const excludedFamilies = opts.excludedFamilies ?? [];
+        const rankedCodex = excludedFamilies.includes("codex") || exhaustedBuckets.has("provider:codex")
+          ? [] : await readCodexAccounts(null, null, settings);
         const candidates = buildCandidates({
-          role,
-          rankedCodex,
-          enabledProviders,
-          exhaustedBuckets,
-          lastFallbackFamily,
-          avoidFamily,
-          preferredModel,
-          runSeed,
-          fallbackTurn,
+          role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily,
+          avoidFamily, preferredModel, runSeed, excludedFamilies, recent: recentCodex,
+          offset: runSeed % Math.max(rankedCodex.length, 1),
         });
-        return { candidates, codexAvailable: rankedCodex.length > 0 };
+        const primary = preferredModel ?? routes(role, lastFallbackFamily, avoidFamily, runSeed)
+          .find(spec => !excludedFamilies.includes(familyOf(spec)));
+        return { candidates, primary: primary?.model ?? "" };
       }),
     );
 
     if (plan.candidates.length === 0) {
       return yield* T3.stop(
-        `No eligible provider has remaining capacity for ${stepName} (${role}). Check account usage and sign-in status in T3.`,
+        `No eligible provider meets capacity and author-independence requirements for ${stepName} (${role}). Excluded author/reviewer families: ${(opts.excludedFamilies ?? []).join(", ") || "none"}. Check usage and sign-in status in T3.`,
       );
     }
 
     const failures = [];
     for (let index = 0; index < plan.candidates.length; index += 1) {
       const candidate = plan.candidates[index];
-      if (exhaustedBuckets.has(bucketKey(candidate))) continue;
+      if (unavailable(candidate, exhaustedBuckets)) continue;
+      if (role === "implement" || role === "advanced") authors.add(familyOf(candidate));
       const attemptName = index === 0 ? stepName : `${stepName}-fallback-${index}`;
       const attempt = yield* T3.agent.try(attemptName, {
         project,
@@ -364,7 +249,7 @@ export function deliveryRouter(runId) {
         if (
           fallbackReason ||
           index > 0 ||
-          ((role === "implement" || role === "routine") && !plan.codexAvailable)
+          candidate.model !== plan.primary || (candidate.instanceId === "antigravity" && familyOf(candidate) === "claude")
         ) {
           fallbackEvents.push({
             step: stepName,
@@ -372,8 +257,8 @@ export function deliveryRouter(runId) {
             selected: labelOf(candidate),
             reason:
               index > 0
-                ? failures[failures.length - 1]
-                : (fallbackReason || "All Codex accounts exhausted"),
+                ? failures.join(" | ")
+                : (fallbackReason || plan.primary + " primary route unavailable or ineligible"),
           });
         }
         return {
@@ -388,9 +273,7 @@ export function deliveryRouter(runId) {
       if (kind === "fatal") {
         return yield* T3.stop(`${stepName} failed on ${labelOf(candidate)}: ${attempt.reason}`);
       }
-      if (kind === "exhausted") {
-        exhaustedBuckets.add(bucketKey(candidate));
-      }
+      markFailure(kind, candidate);
       failures.push(`${labelOf(candidate)}: ${attempt.reason}`);
     }
 
@@ -406,8 +289,8 @@ export function deliveryRouter(runId) {
       preferredModel = null,
       fallbackReason = null,
     } = opts;
-    const prevBucket = previous?.model ? bucketKey(previous.model) : null;
-    if (!forceAlternate && previous?.thread && (!prevBucket || !exhaustedBuckets.has(prevBucket))) {
+    if (!forceAlternate && previous?.thread && !unavailable(previous.model, exhaustedBuckets) && !opts.excludedFamilies?.includes(previous.family)) {
+      if (role === "implement" || role === "advanced") authors.add(previous.family);
       const attempt = yield* T3.agent.try(stepName, {
         thread: previous.thread,
         returns,
@@ -415,6 +298,7 @@ export function deliveryRouter(runId) {
         timeout: "2 hours",
       });
       if (attempt.outcome === "done") {
+        recordCompletion(role, previous.model);
         return {
           value: attempt.value,
           thread: attempt.thread,
@@ -426,10 +310,9 @@ export function deliveryRouter(runId) {
       if (kind === "fatal") {
         return yield* T3.stop(`${stepName} failed on ${labelOf(previous.model)}: ${attempt.reason}`);
       }
-      if (kind === "exhausted" && prevBucket) {
-        exhaustedBuckets.add(prevBucket);
-      }
+      markFailure(kind, previous.model);
       return yield* stage(`${stepName}-fallback`, project, role, returns, instructions, {
+        ...opts,
         avoidFamily,
         preferredModel,
         fallbackReason: `${labelOf(previous.model)}: ${attempt.reason}`,
@@ -437,21 +320,17 @@ export function deliveryRouter(runId) {
     }
 
     return yield* stage(stepName, project, role, returns, instructions, {
+      ...opts,
       avoidFamily,
       preferredModel,
-      fallbackReason:
-        fallbackReason ||
-        (forceAlternate
-          ? `Alternating implementation turn after ${labelOf(previous.model)}`
-          : prevBucket
-            ? `${labelOf(previous.model)} exhausted earlier in run`
-            : null),
+      fallbackReason: fallbackReason || (forceAlternate ? null : "Previous route unavailable"),
     });
   }
 
   return {
     stage,
     continueOrFallback,
+    authors: () => [...authors],
     fallbacks: () => [...fallbackEvents],
   };
 }

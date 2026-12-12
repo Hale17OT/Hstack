@@ -1,0 +1,111 @@
+// Run with node --test test.mjs. Use a disposable copy so no live accounts or agents run.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+const base = mkdtempSync(join(tmpdir(),"delivery-tests-"));
+cpSync(process.argv[2] || join(import.meta.dirname,"workflows"), base, {recursive:true});
+const file = join(base,"shared/codex-routing.ts");
+writeFileSync(file,readFileSync(file,"utf8")
+  .replace("function readT3Settings() {","function readT3Settings() { return globalThis.settings;")
+  .replace("settingsOverride = null) {","settingsOverride = null) { return globalThis.accounts;"));
+const { MODELS:m, buildCandidates, classifyFailure, bucketKey } = await import(pathToFileURL(join(base,"shared/delivery-routing.ts")));
+const sol=m.solMedium.model, astra=m.astraHigh.model, opus=m.opusMedium.model, neon=m.neonMedium.model, fable=m.fableHigh.model;
+const account={instanceId:"a",identity:"a",index:0,used:20};
+const pick=(role,opts={})=>buildCandidates({role,rankedCodex:[account],...opts}).map(s=>s.model);
+test("model access, headroom, and shared vs separate quotas",()=>{
+  assert.equal(pick("implement",{rankedCodex:[{...account,supports:[astra+":medium"]}]})[0],astra);
+  assert.equal(pick("advanced",{rankedCodex:[{...account,used:100}]}).includes(sol),false);
+  assert.equal(pick("advanced",{exhaustedBuckets:new Set(["codex:a/"+astra])})[0],sol);
+  assert.equal(bucketKey(m.opusMedium),bucketKey(m.fableHigh));
+  assert.notEqual(bucketKey(m.neonMedium),bucketKey(m.opusAntigravityMedium));
+  assert.equal(classifyFailure("model not supported"),"model");
+  assert.equal(classifyFailure("HTTP 503"),"outage");
+  assert.equal(classifyFailure("account usage limit"),"exhausted");
+  assert.equal(classifyFailure("invalid schema"),"fatal");
+});
+test("reviewer exclusions and preferred model on a new account",()=>{
+  assert.deepEqual(pick("review-fable",{excludedFamilies:["codex","claude"]}),[neon]);
+  assert.deepEqual(pick("review-astra",{excludedFamilies:["codex","claude","neon"]}),[]);
+  assert.equal(pick("review-opus",{preferredModel:{...m.astraHigh,instanceId:"b"}})[0],astra);
+  assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"neon"})[0],opus);
+  assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"claude"})[0],neon);
+});
+globalThis.Schema={Struct:s=>s,Array:s=>[s],optional:s=>s,Literals:s=>s,String:"string",Boolean:"boolean"};
+globalThis.Effect={fn:f=>f,gen:f=>f(),promise:f=>f};
+globalThis.settings={providerInstances:Object.fromEntries(["a","b","claudeAgent","antigravity"].map(id=>[id,{enabled:true}]))};
+let calls,seen,config;
+const evidence={summary:"done",checks:["observed"],reproduce:"open",blocker:"",artifactPaths:["scene"]};
+globalThis.T3={
+  workflow:(name,opts,run)=>({name,run,...opts}),
+  title:function*(){}, within:function*(_,opts,gen){return yield* gen},
+  stop:function*(message){throw Error(message)},
+  step:function*(name,opts,fn){return yield fn()},
+  agent:{try:function*(name,opts){
+    assert(!seen.has(name),name); seen.add(name);
+    const model=opts.model?.model || opts.thread.model;
+    calls.push([name,model]);
+    if(config.fail?.[name])return {outcome:"failed",reason:config.fail[name]};
+    let value=evidence;
+    if(opts.returns.engineering)value={engineering:"standard",scope:"frontend",substantial:true,risk:"",question:"",hasUi:true,requirementsPath:"r",architecturePath:"a",...config};
+    if(opts.returns.verdict){
+      const fail=config.fixes-->0;
+      value={...evidence,verdict:fail?"changes-requested":"pass",findings:fail?["bug"]:[],renderedEvidence:config.blind?[]:["desktop"],recurring:true,advancedFix:!!config.creative};
+    }
+    return {outcome:"done",thread:{model},value};
+  }}
+};
+const {default:workflows}=await import(pathToFileURL(join(base,"hale-delivery.ts")));
+async function run(i,c={}){
+  calls=[];seen=new Set();config=c;globalThis.accounts=c.noGPT?[]:c.second?[account,{...account,instanceId:"b",identity:"b",index:1,used:30}]:[account];
+  const it=workflows[i].run({project:"fixture",task:"test"},{id:"demo"});
+  let step=it.next();
+  while(!step.done)step=it.next(await step.value);
+  return step.value;
+}
+test("mixed project gates expansion, prototype and core by Astra, Sol integrates",async()=>{
+  await run(1,{creative:true,engineering:"mixed"});
+  assert.deepEqual(calls.map(c=>c[1]),[sol,opus,astra,astra,opus,sol,opus]);
+  assert.equal(calls[4][0],"slice-independent-review");
+});
+test("missing visual evidence blocks expansion",async()=>{
+  await assert.rejects(run(1,{blind:true}),/rendered UI/);
+  assert(!seen.has("complete-mvp-build"));
+});
+test("recurring findings escalate after two fixes and recheck beyond three",async()=>{
+  await run(0,{creative:true,fixes:4});
+  assert.equal(calls.find(c=>c[0]==="diagnose-recurring-3")[1],fable);
+  assert.equal(calls.filter(c=>c[0].startsWith("verify-review")&&c[1]===opus).length,4);
+  assert.equal(calls.filter(c=>c[0].startsWith("fix-")&&c[1]===astra).length,4);
+});
+test("performance and high risk",async()=>{
+  await run(0,{performance:true});assert.deepEqual(calls.map(c=>c[1]),[sol,neon,sol,neon]);
+  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[sol,fable,sol,fable]);
+});
+test("model-only denial allows Astra on same account",async()=>{
+  const result=await run(0,{fail:{"implement-and-verify":"model not supported"}});
+  assert.equal(calls[2][1],astra);assert(result.fallbacks.length);
+});
+test("failed partial writer excluded from final review",async()=>{
+  await run(0,{fail:{"implement-and-verify":"account usage limit"}});
+  assert.deepEqual(new Set(calls.slice(2).map(c=>c[1])),new Set([neon,opus]));
+});
+test("fallback reviewer and non-author fix",async()=>{
+  await run(0,{fixes:1,fail:{"independent-review":"account usage limit","independent-review-fallback-1":"account usage limit"}});
+  assert.deepEqual(calls.map(c=>c[1]),[sol,sol,opus,opus,neon,sol,neon]);
+});
+test("no GPT, two fallback writers cannot approve the integrated build",async()=>{
+  await assert.rejects(run(1,{noGPT:true}),/author-independence/);
+  assert.notEqual(calls.find(c=>c[0]==="build-core-slice")[1],calls.find(c=>c[0]==="complete-mvp-build")[1]);
+});
+
+
+test("routine continuation falls back across accounts before changing GPT model",async()=>{
+  const result=await run(0,{substantial:false,second:true,fail:{"implement-and-verify":"account usage limit"}});
+  assert.equal(result.fallbacks[0].selected.startsWith("b/"+sol),true);
+});
+test("Astra review eligible for Claude work",async()=>{
+  assert.equal(pick("review-astra",{excludedFamilies:["claude"]})[0],astra);
+});
