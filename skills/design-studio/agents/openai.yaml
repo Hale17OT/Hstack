@@ -1,4 +1,4 @@
 interface:
   display_name: "Hale's Design Studio"
-  short_description: "Co-design editable interfaces with Astra and Fable"
+  short_description: "Co-design editable interfaces with Astra and Fable or Opus"
   default_prompt: "Use $design-studio to design or revamp an interface in Penpot or Figma."

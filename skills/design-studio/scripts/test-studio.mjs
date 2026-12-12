@@ -22,6 +22,7 @@ globalThis.T3 = {
   },
   agent:{*try(name,{model,brief}){
     calls.push({name,model,brief});
+    if(options.fail?.[name]) return {outcome:"failed", reason:options.fail[name]};
     const revision = name.split("-").at(-1);
     const value = {blocker:""};
     if(name.startsWith("inspect-render")) Object.assign(value,{pass:true,evidence:"export",findings:""});
@@ -94,4 +95,37 @@ if(process.argv[2])test("real account selector, simulated agents",async()=>{
   const parent=process.argv[2];
   await simulate({live:true,parent});
   assert(calls.every(c=>c.model.instanceId && c.model.instanceId!==parent));
+});
+
+const credit = "Fable 5.2 requires usage credits. Switch to another model";
+for(const stage of ["pitch-fable","vote-fable-r1","inspect-render-0"])test("credit rejection at "+stage,async()=>{
+  const r=await simulate({fail:{[stage]:credit}});
+  assert.equal(r.reviewer,"opus");
+  assert.equal(r.fallback.stage,stage);
+  assert.equal(writes().length,1);
+  assert(r.approved.votes[stage==="inspect-render-0"?"fable":"opus"].approve);
+  const rest=calls.slice(calls.findIndex(c=>c.name===stage)+1);
+  assert.equal(rest[0].model.model,"claude-opus-5-5");
+  assert.deepEqual(rest[0].model.options,[{id:"effort",value:"high"}]);
+  assert(rest.every(c=>c.model.model!=="claude-fable-5-2"));
+  if(stage==="vote-fable-r1")assert.equal(rest[0].brief.split("\n\n").at(-2),calls[4].brief.split("\n\n").at(-2));
+});
+for(const stage of ["inspect-penpot","pitch-fable"])test("Claude writer blocked at "+stage,async()=>{
+  const r=await simulate({writer:"fable",fail:{[stage]:"Claude API rate limit reached"}});
+  assert.equal(r.writer,"opus");
+  assert.equal(r.reviewer,"astra");
+  assert(calls.some(c=>c.name.startsWith("inspect-")&&c.model.model==="claude-opus-5-5"));
+  assert.equal(writes()[0].model.model,"claude-opus-5-5");
+});
+test("no replay after a write failure",async()=>{
+  await assert.rejects(simulate({writer:"fable",fail:{"canvas-0":credit}}),/partial work/);
+  assert.equal(writes().length,1);
+});
+test("Opus also blocked",async()=>{
+  await assert.rejects(simulate({fail:{"pitch-fable":credit,"pitch-opus":"usage limit"}}),/pitch-opus failed/);
+  assert.equal(writes().length,0);
+});
+for(const reason of ["MCP 403","schema mismatch","cancelled"])test("no substitution for "+reason,async()=>{
+  await assert.rejects(simulate({fail:{"pitch-fable":reason}}),/pitch-fable failed/);
+  assert.equal(calls.length,3);
 });
