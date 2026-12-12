@@ -1,0 +1,38 @@
+# Hstack
+
+Three interactive skills and their scripted [T3 Code](https://t3.codes/) workflows for implementing changes, delivering projects and designing editable interfaces.
+
+| Skill | When to use it | What it checks |
+| --- | --- | --- |
+| [Task Delivery](skills/task-delivery/SKILL.md) v9 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
+| [Project Delivery](skills/project-delivery/SKILL.md) v10 | A project spanning multiple features | A working slice before expansion and a second review after integration |
+| [Design Studio](skills/design-studio/SKILL.md) v3 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
+
+## Set up
+
+Use the latest main branch. Earlier commits reconstruct the development sequence from saved snapshots and chat records. Some intermediate versions are grouped, and historical versions can call paid models automatically.
+
+1. Configure T3 Code with workflows and delegation enabled. The scripts target Codex (Astra 6.3 and Sol 6.2), Claude (Opus 5.5) and Gemini (Neon). Check your model catalog and provider IDs against [the router](workflows/shared/delivery-routing.ts). Availability depends on your accounts.
+2. Install Node.js 22.18 or later, Python 3.10 or later and the Codex CLI. The Python launchers also need the T3 CLI. For canvas work, connect Penpot MCP or Figma Console with its Desktop Bridge.
+3. Copy all three directories inside `skills/` into `~/.agents/skills/`. Copy the contents of `workflows/`, including `shared/`, into `~/.t3/workflows/`. Back up conflicting files first. Keep these relative paths because the skills share launchers and routing code.
+4. Check that T3 lists all three workflows. [hale-delivery.ts](workflows/hale-delivery.ts) registers both delivery workflows. [design-studio.ts](workflows/design-studio.ts) registers the third.
+
+## Use a skill
+
+```text
+$task-delivery Fix the mobile checkout form and verify error recovery.
+$project-delivery Build an appointment scheduler, starting with one complete booking.
+$design-studio Redesign the selected Penpot dashboard on a separate editable board.
+```
+
+For scripted runs, follow the [delivery launch guide](skills/task-delivery/references/start.md) or [Design Studio launch guide](skills/design-studio/references/launch.md). Use one launch method per request.
+
+## Accounts and cost
+
+The router reads local T3 settings and probes configured Codex providers for capacity. A GPT supervisor reserves its account across sign-ins. Design Studio needs a separate eligible GPT account when GPT supervises. An unknown supervisor prevents GPT delegation.
+
+Design Studio pairs Astra High with Opus High by default. All three workflows require explicit per-run authorization and available paid credits for Fable 5.2 (`allowFable: true`). Other models can still consume quota or incur charges. Keep settings, credentials and run evidence outside this repository.
+
+## Verify locally
+
+Run `python verify.py` from the repository root. It copies this checkout into a temporary home and simulates routing, review loops, credit failures and canvas edits. It does not launch billable agents or connect to a live canvas.
