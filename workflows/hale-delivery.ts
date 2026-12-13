@@ -1,5 +1,5 @@
 // Usage-aware delivery workflows with cross-provider fallback routing.
-import { deliveryRouter } from "./shared/delivery-routing.ts?parent=1";
+import { deliveryRouter } from "./shared/delivery-routing.ts?quota=2";
 import { uiBuild, uiDesign, uiPlanning, uiReview } from "./shared/ui-delivery.ts";
 
 import { journeyDesign, journeyPlanning, journeyVerification } from "./shared/journey-delivery.ts";
@@ -367,6 +367,6 @@ function delivery(name, version, execute) {
 }
 
 export default [
-  delivery("task-delivery", 9, deliverTask),
-  delivery("project-delivery", 10, deliverProject),
+  delivery("task-delivery", 10, deliverTask),
+  delivery("project-delivery", 11, deliverProject),
 ];

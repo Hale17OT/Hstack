@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { codexRouter } from "./shared/codex-routing.ts?parent=1";
-import { MODELS, classifyFailure } from "./shared/delivery-routing.ts?parent=1";
+import { codexRouter } from "./shared/codex-routing.ts?quota=2";
+import { MODELS, classifyFailure } from "./shared/delivery-routing.ts?quota=2";
 import { uiPlanning, uiReview } from "./shared/ui-delivery.ts";
 
 const S = Schema.String;
@@ -128,7 +128,7 @@ function* studio(input, run) {
   return yield* T3.stop("Design incomplete at " + canvas.target + " " + canvas.nodes + ". " + review.findings);
 }
 
-export default [T3.workflow("design-studio", { version: 3, payload: Payload },
+export default [T3.workflow("design-studio", { version: 4, payload: Payload },
   Effect.fn(function* (input, run) {
     return yield* T3.within("hale-design-canvas", { limit: 1 }, Effect.gen(function* () {
       return yield* studio(input, run);

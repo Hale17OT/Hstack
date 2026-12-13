@@ -1,4 +1,4 @@
-import { rankAccounts, delegateAccounts, canContinueCodex, readT3Settings } from "./codex-routing.ts?parent=1";
+import { snapshot, snapshotSchema, rotationSeed, rankAccounts, delegateAccounts, canContinueCodex, readT3Settings } from "./codex-routing.ts?quota=2";
 
 const gpt = (model, value) => ({ model, options: [{ id: "reasoningEffort", value }] });
 
@@ -180,12 +180,13 @@ export function deliveryRouter(runId, parentProviderInstanceId, allowFable = fal
   const RoutePlanSchema = Schema.Struct({
     candidates: Schema.Array(ModelSpecSchema),
     primary: Schema.String,
+    capacity: Schema.Array(snapshotSchema()),
   });
 
   // Rebuilt deterministically from journaled step & agent results on every replay.
   const recentCodex = [];
   const exhaustedBuckets = new Set();
-  const runSeed = [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0);
+  const runSeed = rotationSeed(runId);
 
   let lastFallbackFamily = null;
   const fallbackEvents = [];
@@ -221,11 +222,11 @@ export function deliveryRouter(runId, parentProviderInstanceId, allowFable = fal
         const candidates = buildCandidates({
           role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily, allowFable,
           avoidFamily, preferredModel, runSeed, excludedFamilies, recent: recentCodex,
-          offset: runSeed % Math.max(rankedCodex.length, 1),
+          offset: runSeed,
         });
         const primary = preferredModel ?? routes(role, lastFallbackFamily, avoidFamily, runSeed, allowFable)
           .find(spec => !excludedFamilies.includes(familyOf(spec)));
-        return { candidates, primary: primary?.model ?? "" };
+        return { candidates, capacity: rankedCodex.map(snapshot), primary: primary?.model ?? "" };
       }),
     );
 

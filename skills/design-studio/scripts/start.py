@@ -26,7 +26,7 @@ if payload["writer"] == "fable" and not payload.get("allowFable"):
 parent = payload["parentProviderInstanceId"]
 if parent == "unknown":
     parser.error("Resolve the supervising provider first")
-check = subprocess.check_output(["node", str(shared / "accounts.mjs"), parent], text=True)
+check = subprocess.check_output(["node", str(shared / "accounts.mjs"), parent, "gpt-6.3-astra", "high"], text=True)
 if not json.loads(check)["eligible"]:
     parser.error("No separate eligible GPT account")
 command, env = cli_command()

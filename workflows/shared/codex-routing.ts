@@ -82,16 +82,13 @@ async function probe(config, model, effort) {
       (option) => option.reasoningEffort === effort,
     )))) return null;
     const limits = usage?.rateLimitsByLimitId?.codex ?? usage?.rateLimits;
-    const now = Date.now() / 1000;
-    const windows = [limits?.primary, limits?.secondary].filter((window) =>
-      Number.isFinite(window?.usedPercent) && (!window.resetsAt || window.resetsAt > now));
     return {
       // A single catalog read covers all candidate models for this account.
       ...(!model ? { supports: catalog.data.flatMap(entry =>
         (entry.supportedReasoningEfforts ?? []).map(option =>
           entry.model + ":" + option.reasoningEffort)) } : {}),
       identity: account.email.trim().toLowerCase(),
-      used: windows.length ? Math.max(...windows.map((window) => window.usedPercent)) : null,
+      ...usageSummary(limits),
     };
   } catch {
     return null;
@@ -102,16 +99,45 @@ async function probe(config, model, effort) {
   }
 }
 
+export function usageSummary(limits, now = Date.now() / 1000) {
+  const windows = [limits?.primary, limits?.secondary].filter(w =>
+    Number.isFinite(w?.usedPercent) && w.usedPercent >= 0 &&
+    (w.resetsAt == null || w.resetsAt > now));
+  const used = list => list.length ? Math.max(...list.map(w => w.usedPercent)) : null;
+  const remaining = minutes => {
+    const value = used(windows.filter(w => w.windowDurationMins === minutes));
+    return value === null ? null : Math.max(0, 100 - value);
+  };
+  return { used: used(windows), fiveHourRemaining: remaining(300), weeklyRemaining: remaining(10080) };
+}
+
+// Only these fields may leave the probe in CLI output or workflow history.
+export function snapshot({ instanceId, fiveHourRemaining = null, weeklyRemaining = null }) {
+  return { instanceId, fiveHourRemaining, weeklyRemaining };
+}
+
+export function snapshotSchema() {
+  return Schema.Struct({
+    instanceId: Schema.String,
+    fiveHourRemaining: Schema.NullOr(Schema.Number),
+    weeklyRemaining: Schema.NullOr(Schema.Number),
+  });
+}
+
+export function rotationSeed(runId) {
+  return [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0);
+}
+
 export function rankAccounts(accounts, recent, offset, excluded = new Set()) {
   // Parent exclusion and unavailable providers can leave gaps in the original indexes.
-  const count = Math.max(accounts.length, 1);
-  const positions = new Map(accounts.map((a, i) => [a.instanceId, i]));
+  const eligible = accounts.filter(a => !excluded.has(a.instanceId) && (a.used === null || a.used < 100));
+  const count = Math.max(eligible.length, 1);
+  const positions = new Map(eligible.map((a, i) => [a.instanceId, i]));
   const rotation = offset % count;
   const order = a => (positions.get(a.instanceId) - rotation + count) % count;
   const identities = new Map(accounts.map((account) => [account.instanceId, account.identity]));
   const recentIdentities = recent.map((instanceId) => identities.get(instanceId));
-  return accounts
-    .filter((account) => !excluded.has(account.instanceId) && (account.used === null || account.used < 100))
+  return eligible
     .sort((a, b) =>
       (a.used ?? 100) - (b.used ?? 100) ||
       recentIdentities.lastIndexOf(a.identity) - recentIdentities.lastIndexOf(b.identity) ||
@@ -148,25 +174,27 @@ export async function delegateAccounts(parentProviderInstanceId, settings = null
 export function* canContinueCodex(name, parentProviderInstanceId, instanceId) {
   return yield* T3.step(name + "-check-account", { returns: Schema.Boolean },
     Effect.promise(async () => (await delegateAccounts(parentProviderInstanceId))
-      .some(a => a.instanceId === instanceId)));
+      .some(a => a.instanceId === instanceId && (a.used === null || a.used < 100))));
 }
 
 export function codexRouter(runId, parentProviderInstanceId) {
   // Each replay rebuilds recency from the stored selections in stage order.
   const recent = [];
-  const offset = [...runId].reduce((sum, character) => sum + character.charCodeAt(0), 0);
+  const offset = rotationSeed(runId);
   return function* select(name, model) {
     const effort = model.options?.find((option) => option.id === "reasoningEffort")?.value;
-    const instanceId = yield* T3.step(`${name}-codex-account`, {
-      returns: Schema.NullOr(Schema.String),
+    const selected = yield* T3.step(`${name}-codex-account`, {
+      returns: Schema.NullOr(snapshotSchema()),
     }, Effect.promise(async () => {
       const accounts = (await delegateAccounts(parentProviderInstanceId))
         .filter(a => a.supports.includes(model.model + ":" + effort));
-      return rankAccounts(accounts, recent, offset)[0]?.instanceId ?? null;
+      const best = rankAccounts(accounts, recent, offset)[0];
+      return best ? snapshot(best) : null;
     }));
-    if (instanceId === null) {
+    if (selected === null) {
       return yield* T3.stop(`No eligible Codex subscription has capacity for ${model.model}. Check the account usage and sign-in status in T3.`);
     }
+    const { instanceId } = selected;
     recent.push(instanceId);
     return { ...model, instanceId };
   };

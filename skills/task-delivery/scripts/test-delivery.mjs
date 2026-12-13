@@ -1,4 +1,5 @@
 // Run with node skills/task-delivery/scripts/test-delivery.mjs workflows. Use a disposable copy so no live accounts or agents run.
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { cpSync, readFileSync, writeFileSync, mkdtempSync } from "node:fs";
@@ -33,7 +34,7 @@ test("reviewer exclusions and preferred model on a new account",()=>{
   assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"neon"})[0],opus);
   assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"claude"})[0],neon);
 });
-globalThis.Schema={Struct:s=>s,Array:s=>[s],optional:s=>s,Literals:s=>s,String:"string",Boolean:"boolean"};
+globalThis.Schema={NullOr:s=>s,Struct:s=>s,Array:s=>[s],optional:s=>s,Literals:s=>s,String:"string",Boolean:"boolean"};
 globalThis.Effect={fn:f=>f,gen:f=>f(),promise:f=>f};
 globalThis.settings={providerInstances:Object.fromEntries(["a","b","claudeAgent","antigravity"].map(id=>[id,{enabled:true,driver:id==="claudeAgent"?"claudeAgent":"codex"}]))};
 let calls,seen,config;
@@ -149,4 +150,43 @@ test("discover configured providers and rotate tied delegates after parent exclu
   assert.equal(rankAccounts(pool, [], 1001)[0].instanceId, "b");
   assert.equal(rankAccounts(pool, [], 1002)[0].instanceId, "a");
   assert.deepEqual(rankAccounts([], [], 1), []);
+});
+
+test("rank on the tighter active window regardless of order and omit identity", async () => {
+  const { usageSummary, snapshot, rankAccounts } = await import(pathToFileURL(file));
+  const weekly = { windowDurationMins: 10080, usedPercent: 85 };
+  const short = { windowDurationMins: 300, usedPercent: 10 };
+  const a = { ...account, ...usageSummary({primary:weekly, secondary:short}) };
+  assert.deepEqual(snapshot(a), {instanceId:"a", fiveHourRemaining:90, weeklyRemaining:15});
+  const b = { instanceId:"b", identity:"b", used:35 };
+  const missing = { instanceId:"c", identity:"c", ...usageSummary(null) };
+  assert.deepEqual(rankAccounts([a, missing, b], [], 0), [b, a, missing]);
+  assert.deepEqual(usageSummary({primary:{...weekly,resetsAt:99},secondary:short},100),
+    {used:10, fiveHourRemaining:90, weeklyRemaining:null});
+});
+
+test("a newly exhausted account cannot continue on a retry", async () => {
+  const { canContinueCodex } = await import(pathToFileURL(file));
+  globalThis.accounts = [{...account, used:100}];
+  const check = canContinueCodex("retry", "claudeAgent", "a");
+  assert.equal(check.next(await check.next().value).value, false);
+});
+
+test("interactive CLI filters by model, reserves aliases and rotates tied accounts", () => {
+  const entry = join(base, "accounts.mjs");
+  writeFileSync(entry, readFileSync(new URL("./accounts.mjs", import.meta.url), "utf8")
+    .replace('join(root, "workflows/shared/codex-routing.ts")', JSON.stringify(file)));
+  const candidate = (instanceId, identity, used=20) =>
+    ({instanceId, identity, used, supports:[astra+":high"], weeklyRemaining:100-used});
+  const pool = [candidate("a","private"),candidate("alias","private"),candidate("b","one"),
+    candidate("c","two"),candidate("full","three",100),{...candidate("other","four"),supports:[]}];
+  const init = "globalThis.settings="+JSON.stringify(settings)+";globalThis.accounts="+JSON.stringify(pool)+";";
+  const runCli = (...recent) => JSON.parse(execFileSync(process.execPath,
+    ["--import","data:text/javascript,"+encodeURIComponent(init),entry,"a",astra,"high","D",...recent],
+    {encoding:"utf8"}));
+  const first = runCli();
+  assert.deepEqual(first.eligible, ["b","c"]);
+  assert.deepEqual(runCli("b").eligible, ["c","b"]);
+  assert.deepEqual(first.capacity.map(a=>a.weeklyRemaining), [80,80,0]);
+  assert(!JSON.stringify(first).includes("identity"));
 });

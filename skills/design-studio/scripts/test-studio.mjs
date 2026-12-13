@@ -18,7 +18,7 @@ globalThis.T3 = {
   *step(name,config,effect){
     if(name==="studio-guide") return yield effect();
     if(options.live) return yield effect();
-    return options.exhausted ? null : "separate";
+    return options.exhausted ? null : { instanceId: "separate" };
   },
   agent:{*try(name,{model,brief}){
     calls.push({name,model,brief});
