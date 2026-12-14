@@ -22,9 +22,10 @@ import "@xyflow/react/dist/style.css";
 import "./style.css";
 import { exportRun } from "./export";
 import { samples } from "./samples";
-import { milestones, at, title } from "./timeline";
+import { milestones, at, title, replayPosition } from "./timeline";
 import { Mark, modelName } from "./ui";
 const Graph = lazy(() => import("./Graph"));
+const Insights = lazy(() => import("./Insights.jsx"));
 const date = (t) =>
   t
     ? new Date(t).toLocaleString(undefined, {
@@ -300,8 +301,59 @@ function Directory({
     </section>
   );
 }
+function StepList({ steps, active, inspect }) {
+  const children = new Map();
+  const visible = new Set(steps.map((s) => s.id));
+  for (const step of steps) {
+    const key = visible.has(step.parentId) ? step.parentId : null;
+    if (!children.has(key)) children.set(key, []);
+    children.get(key).push(step);
+  }
+  return children.get(null)?.map((step) => {
+    const agents = children.get(step.id) || [];
+    const issues = agents.filter((s) =>
+      ["failed", "interrupted"].includes(s.status),
+    );
+    return (
+      <React.Fragment key={step.id}>
+        {row(step)}
+        {agents.length > 0 && (
+          <details className="agent-list" open>
+            <summary>
+              {agents.length} delegated
+              {issues.length > 0 && " · " + issues.length + " issues"}
+            </summary>
+            {agents.map(row)}
+          </details>
+        )}
+      </React.Fragment>
+    );
+  });
+
+  function row(s) {
+    return (
+      <button
+        key={s.id}
+        className="step"
+        aria-pressed={active === s.id}
+        onClick={() => inspect(s.id)}
+      >
+        <Mark state={s.status} />
+        <span>
+          <strong>{s.label}</strong>
+          <small>
+            {modelName(s)} · {s.status}
+          </small>
+        </span>
+      </button>
+    );
+  }
+}
 function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
   const [playing, play] = useState(false),
+    [speed, setSpeed] = useState(1),
+    [view, setView] = useState("Execution"),
+    [focused, focus] = useState(false),
     [selected, pick] = useState(null),
     [mobile, setMobile] = useState(initialPane);
   const current = events[count - 1];
@@ -323,12 +375,22 @@ function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
       play(false);
       return;
     }
-    const timer = setTimeout(() => seek(count + 1), 1000);
+    const timer = setTimeout(() => seek(count + 1), 1000 / speed);
     return () => clearTimeout(timer);
-  }, [playing, count, events.length]);
+  }, [playing, count, events.length, speed]);
   function inspect(id) {
+    play(false);
     pick(id);
     setMobile("Inspector");
+  }
+  function replayFrom(id) {
+    const start = events.findIndex((e) => !e.done && e.step.id === id);
+    if (start < 0) return;
+    pick(null);
+    seek(start + 1);
+    setView("Execution");
+    setMobile("Graph");
+    play(true);
   }
   if (!steps.length)
     return (
@@ -357,7 +419,12 @@ function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
           {run.threadId && (
             <div className="context">
               <strong>{origin(run)}</strong>
-              {run.turnCount && <small>{run.turnCount} linked turns</small>}
+              {run.turnCount && (
+                <small>
+                  {steps.filter((s) => s.turn && !s.parentId).length} linked
+                  turns
+                </small>
+              )}
               <small>
                 {[run.project, threadName(run)].filter(Boolean).join(" · ")}
               </small>
@@ -369,37 +436,73 @@ function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
               )}
             </div>
           )}
-          {steps.map((s) => (
-            <button
-              key={s.id}
-              className="step"
-              aria-pressed={active.id === s.id}
-              onClick={() => inspect(s.id)}
-            >
-              <Mark state={s.status} />
-              <span>
-                <strong>{s.label}</strong>
-                <small>
-                  {modelName(s)} · {s.status}
-                </small>
-              </span>
-            </button>
-          ))}
+          <StepList steps={steps} active={active.id} inspect={inspect} />
         </aside>
         <div className="graph">
+          <div className="view-switch" role="group" aria-label="Run view">
+            {["Execution", "Stages", "Timeline"].map((name) => (
+              <button
+                key={name}
+                aria-pressed={view === name}
+                onClick={() => setView(name)}
+              >
+                {name}
+              </button>
+            ))}
+            {view !== "Timeline" && (
+              <button
+                className="focus-toggle"
+                aria-pressed={focused}
+                onClick={() => focus(!focused)}
+                title="Highlight the selected step, its ancestors and descendants"
+              >
+                Focus
+              </button>
+            )}
+          </div>
           <div className="hint">
-            {run.steps.length === 1
-              ? "Only one step recorded for this run"
-              : run.turnCount
-                ? "Blue = continuation | Gray = delegation"
-                : run.threadId
-                  ? steps.some((s) => s.assignment)
-                    ? "Recorded links · inferred roles"
-                    : "Recorded parent and child agents"
-                  : "Inferred order · dashed = fix, retry, fallback or revision"}
+            {view === "Timeline"
+              ? "Select a step to inspect it · scrub below to change time"
+              : view === "Stages"
+                ? run.threadId
+                  ? "Recorded turns · expand to inspect agents"
+                  : "Inferred stages · expand to inspect steps"
+                : run.steps.length === 1
+                  ? "Only one step recorded for this run"
+                  : run.turnCount
+                    ? "Blue = continuation | Gray = delegation"
+                    : run.threadId
+                      ? steps.some((s) => s.assignment)
+                        ? "Recorded links · inferred roles"
+                        : "Recorded parent and child agents"
+                      : "Inferred order · dashed = fix, retry, fallback or revision"}
           </div>
           <Suspense fallback={<p>Arranging steps…</p>}>
-            <Graph steps={steps} pick={inspect} active={active.id} />
+            {view === "Timeline" ? (
+              <div className="timeline-scroll">
+                <Insights
+                  steps={steps}
+                  active={active.id}
+                  pick={inspect}
+                  time={current?.time}
+                  live={
+                    cursor === null && steps.some((s) => s.status === "running")
+                  }
+                />
+              </div>
+            ) : (
+              <Graph
+                steps={steps}
+                pick={inspect}
+                active={active.id}
+                motion={
+                  playing ||
+                  (cursor === null && steps.some((s) => s.status === "running"))
+                }
+                grouped={view === "Stages"}
+                focusId={focused ? active.id : null}
+              />
+            )}
           </Suspense>
         </div>
         <aside className="inspector">
@@ -408,11 +511,25 @@ function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
             Agent inspector
           </h3>
           <h2>{active.label}</h2>
+          <div className="step-actions">
+            <button
+              onClick={() => {
+                focus(true);
+                setView("Execution");
+                setMobile("Graph");
+              }}
+            >
+              Focus path
+            </button>
+            <button onClick={() => replayFrom(active.id)}>
+              Replay from here
+            </button>
+          </div>
           <div className="state">
             <Mark state={active.status} />
             {active.status}
           </div>
-          {active.turn && (
+          {active.turn && !active.parentId && (
             <div className="context">
               <strong>Main agent turn #{active.turn}</strong>
               {active.continuationId && (
@@ -450,6 +567,12 @@ function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
               Model: modelName(active),
               Effort: active.effort,
               Provider: active.account,
+              "Plan only": Object.keys(active.attribution ?? {})
+                .filter((k) => active.attribution[k] === "plan")
+                .join(", "),
+              "Thread defaults": Object.keys(active.attribution ?? {})
+                .filter((k) => active.attribution[k] === "thread")
+                .join(", "),
               Started: date(active.start),
               Duration: duration(active),
               Attempts: active.attempts,
@@ -509,6 +632,17 @@ function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
         >
           <SkipForward />
         </button>
+        <select
+          aria-label="Replay speed"
+          value={speed}
+          onChange={(e) => setSpeed(+e.target.value)}
+        >
+          {[1, 2, 4].map((n) => (
+            <option key={n} value={n}>
+              {n}×
+            </option>
+          ))}
+        </select>
         <span>
           {cursor === null ? "Latest" : "Replay"} · {count}/{events.length}
           <small>
@@ -546,7 +680,7 @@ function App() {
   const [initialPane, setInitialPane] = useState("Steps");
   const [id, setId] = useState(null),
     [tab, go] = useState("Canvas"),
-    [cursor, seek] = useState(null);
+    [anchor, setAnchor] = useState(null);
   useEffect(() => {
     if (demo) return;
     const stream = new EventSource(
@@ -565,7 +699,17 @@ function App() {
   }, [demo, limit]);
   const run = data.find((r) => r.id === id) || data[0];
   const events = tab === "Canvas" && run ? milestones(run) : [];
-  const count = Math.min(cursor ?? events.length, events.length);
+  // A reconnect can insert earlier milestones. Keep a paused event anchored.
+  const cursor = replayPosition(events, anchor, run?.id);
+  function seek(n) {
+    const event = n && events[n - 1];
+    setAnchor(
+      event
+        ? { run: run.id, id: event.step.id, done: event.done, time: event.time }
+        : null,
+    );
+  }
+  const count = cursor ?? events.length;
   const isReplay = tab === "Canvas" && cursor !== null;
   const steps = isReplay ? at(events, count) : (run?.steps ?? []);
   const replayParent =

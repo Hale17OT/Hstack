@@ -291,10 +291,13 @@ test("reads WAL routing, fallback checks, original turn models and safe review d
       model: codex.model,
       effort: "high",
       account: "codex-third",
+      attribution: { model: "plan", effort: "plan", account: "plan" },
       summary: null,
       capacity: [],
     });
     assert.equal(review.model, codex.model);
+    assert.equal(review.attribution.model, "turn");
+    assert.equal(verify.attribution.model, "thread");
     assert.equal(review.effort, "high");
     assert.equal(review.account, "codex-backup");
     assert.equal(review.summary, "Review requested changes · 1 finding");

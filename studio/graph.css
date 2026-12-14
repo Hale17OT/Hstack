@@ -1,0 +1,183 @@
+.graph-card {
+  width: 218px;
+  border-radius: 11px;
+  background: white;
+  box-shadow: 0 3px 6px #2439610d;
+  pointer-events: auto;
+}
+.graph-card .node {
+  width: 100%;
+  height: 84px;
+  padding: 7px 10px;
+  gap: 8px;
+  box-shadow: none;
+}
+.graph-card .node[data-status="failed"]:not(.chosen) {
+  border-color: #ce7f7e;
+  background: #fffafa;
+}
+.graph-card .node[data-status="failed"] .card-status {
+  color: #b53132;
+}
+.graph-card .node[data-status="running"]:not(.chosen) {
+  border-color: #778ef1;
+}
+.graph-card .node.chosen {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px #445fe62a;
+}
+.graph-card span {
+  flex: 1;
+  min-width: 0;
+}
+.graph-card small {
+  font-size: 12px;
+  margin-top: 3px;
+}
+.graph-card .node strong {
+  font-size: 14px;
+}
+.graph-card .node > svg {
+  flex: none;
+}
+.graph-card .has-fold {
+  padding-right: 40px;
+}
+.graph-card .fold {
+  position: absolute;
+  top: 20px;
+  right: 2px;
+  height: 44px;
+  width: 38px;
+  padding: 0;
+  justify-content: center;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  color: var(--blue);
+  background-color: transparent;
+}
+.graph-card .fold:hover {
+  background-color: #eef1ff;
+}
+.graph-card.compact .node strong {
+  font-size: 26px;
+  line-height: 1.1;
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.graph-card.compact .node small {
+  display: none;
+}
+.graph-card.compact .node {
+  gap: 4px;
+  padding-left: 5px;
+}
+.graph-card.compact .node > .mark {
+  width: 20px;
+  height: 20px;
+}
+.graph .react-flow {
+  height: calc(100% - 20px) !important;
+  overflow: visible !important;
+}
+.graph .react-flow__renderer {
+  /* Native focus scrolling would compound the camera's reveal pan. */
+  overflow: clip;
+}
+.graph .react-flow__attribution {
+  top: 100%;
+  bottom: auto;
+  height: 20px;
+  padding: 0;
+  right: 6px;
+  margin: 0;
+}
+.graph .react-flow__attribution a {
+  padding: 0 4px;
+  height: 100%;
+  font-size: 11px;
+  color: var(--mute);
+}
+.graph-card.compact .mark svg {
+  width: 20px;
+  height: 20px;
+}
+.graph-card.detail small {
+  margin-top: 1px;
+  font-size: 11px;
+}
+.graph-card .nested-step {
+  width: 100%;
+  height: 44px;
+  text-align: left;
+  padding: 4px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.graph-card .nested-step strong,
+.graph-card .nested-step small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.graph .dim {
+  opacity: 0.25;
+}
+.graph-card.dim:is(:hover, :focus-within),
+.graph-card .nested-step.dim:is(:hover, :focus-visible) {
+  opacity: 1;
+}
+.graph .graph-map {
+  position: absolute;
+  z-index: 5;
+  right: 12px;
+  bottom: 44px;
+  width: 152px;
+  height: 86px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 3px 8px #24396110;
+  border-radius: 6px;
+  overflow: hidden;
+  outline-offset: 2px;
+}
+.graph-map .react-flow__minimap {
+  margin: 0;
+}
+.graph .react-flow__controls-button svg {
+  fill: currentColor;
+}
+.graph .react-flow__controls-fitview svg {
+  fill: none;
+}
+@media (max-width: 900px) {
+  .graph .graph-map {
+    display: none;
+  }
+  .graph .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .graph-card.moving .node > .mark {
+    animation: card-beat 1.6s ease-in-out infinite alternate;
+  }
+  .react-flow__edge.moving .react-flow__edge-path {
+    animation: edge-beat 1.2s ease-in-out infinite alternate;
+  }
+}
+@keyframes card-beat {
+  to {
+    box-shadow: 0 0 0 4px #445fe625;
+  }
+}
+@keyframes edge-beat {
+  to {
+    stroke-width: 4;
+    stroke-opacity: 0.65;
+  }
+}

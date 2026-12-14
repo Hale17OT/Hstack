@@ -1,6 +1,31 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { at, milestones, links } from "./timeline.js";
+import { at, milestones, links, replayPosition } from "./timeline.js";
+test("a paused replay stays on the same event through backfills and pruning", () => {
+  const steps = ["a", "b", "c"].map((id, i) => ({
+    id,
+    start: new Date(i * 1000).toISOString(),
+    end: new Date((i + 1) * 1000).toISOString(),
+    status: "completed",
+    summary: "done",
+    attribution: "plan",
+  }));
+  const anchor = { run: "r", id: "b", done: false, time: steps[1].start };
+  const events = milestones({ steps });
+  assert.equal(replayPosition(events, anchor, "r"), 3);
+  const frame = at(events, 3);
+  assert.equal(frame[1].summary, undefined);
+  assert.equal(frame[1].attribution, "plan");
+  assert.equal(replayPosition(events, anchor, "other"), null);
+  assert.equal(
+    replayPosition(
+      events.filter((e) => e.step.id !== "b"),
+      anchor,
+      "r",
+    ),
+    1,
+  );
+});
 test("replay preserves recorded parentage even for sequential siblings", () => {
   const steps = [
     { id: "owner", start: "2026-01-01T00:00Z" },

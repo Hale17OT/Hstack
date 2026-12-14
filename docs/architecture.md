@@ -22,3 +22,25 @@ Studio uses a parent turn as the unit of history. A thread can contain multiple 
 The server accepts loopback requests for the configured numeric host and port. It rejects foreign origins, serves only built assets, and exposes no workflow controls. This is a single-user local tool. Other processes on the same machine can reach it. Run identifiers, step names and provider IDs are visible. Child roles and focus areas are inferred locally using fixed keyword lists against the first 200 characters of delegation titles. Only matching category names reach the browser. Unmatched children keep their numbered labels. Task titles can contain prompts, so the adapter substitutes workflow names. Raw prompts, agent output and credentials are omitted. No additional history is written. HTML export is an explicit local download of one run's timeline without account IDs or quota data.
 
 The sample page uses client fixtures and never subscribes to T3 or probes accounts. It shares the same renderer. See the repository README for setup and tests.
+
+## Technical plan for phases 1–3
+
+Route the existing normalized snapshot through `milestones` and `at` in `studio/timeline.js`, then derive the graph, groups, lanes and diagnostics from the visible step projection. Keep the replay cursor in `studio/main.jsx` and selection, focus and expansion keyed by stable run and step IDs. Deriving a shared view in the browser keeps replay consistent across panes and avoids a second streaming schema for presentation state. Extend source normalization only if a needed fact can be read from an existing field and exposed as allowlisted metadata. Reuse React Flow, ELK and the existing SSE transport. No dependencies, T3 writes, database schema or storage changes are required.
+
+### Phase 1 — Canvas and replay
+
+Use React Flow zoom to select card content within a stable node footprint, and use its minimap for navigation. Animate active cards or edges with CSS and honor `prefers-reduced-motion`. Keep layout changes separate from zoom and status updates. Fit on initial load or explicit request and preserve manual pan and zoom during regular updates.
+
+Traverse visible edges in both directions for focus, with a visited set and distinct styling for recorded delegation, continuation and inferred ordering. Seek to the prefix ending at the selected step’s start event, then resume ordinary playback. Preserve milestone tie order and reveal result-derived fields only at completion or in the terminal frame for a step without a recorded end, following the existing replay rule. Store paused position by step ID and event kind so incoming events can refresh the prefix without jumping to latest.
+
+### Phase 2 — Groups and nested detail
+
+Derive group IDs and membership from recorded branch relationships and a small per-workflow mapping of normalized scripted step names to inferred stages. Use the observed step ID for selection and navigation. Apply collapse after replay filtering, summarize only visible members, and project boundary edges onto visible group representatives. Deduplicate projected edges and remove self-links. Use the same hierarchy for the keyboard-accessible list and allow an explicit reveal to reopen a selected step’s group. Render attempt or continuation details from retained evidence and show gaps when a child or outcome is unavailable.
+
+### Phase 3 — Timeline and diagnostics
+
+Assign visible intervals to lanes with a stable start-time order and reuse lanes when intervals end. Clip in-progress bars at the replay cursor and omit final duration until the end is visible. Route lane selection and scrubbing through the same step selection and cursor. Derive review and failure traces from structured verdicts, revisions, statuses and recorded links first. Use known scripted step families for labeled inferences and leave ambiguous transitions unresolved. Preserve attribution provenance during normalization because the current adapter can fall back to plan metadata. Aggregate visible step counts and recorded durations by model, effort and provider account with explicit plan and unknown buckets. Keep account metadata within the local UI and quota reads on the existing on-demand path.
+
+### Verification and recovery
+
+Extend disposable snapshot and timeline fixtures to check tied milestones, missing and pruned evidence, overlapping intervals, collapse across recorded links, and result visibility at each prefix. Use the existing Studio UI harness for desktop and mobile sample journeys, including keyboard use and reduced motion. Test read failure and reconnect with the last successful snapshot retained. On resync, reconcile selection by ID and keep playback paused at the retained milestone or nearest earlier frame if it disappeared. Keep latest mode following incoming updates. If layout fails, retain the shared step list, timeline and details. Check that SSE and the full-run HTML export preserve their existing privacy boundaries.

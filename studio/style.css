@@ -198,6 +198,20 @@ h3 b {
   gap: 12px;
   line-height: 1.4;
 }
+.agent-list {
+  margin-left: 20px;
+  padding-left: 5px;
+  border-left: 1px solid var(--line);
+}
+.agent-list summary {
+  cursor: pointer;
+  padding: 10px;
+  color: var(--mute);
+  font-size: 12px;
+}
+.step span {
+  min-width: 0;
+}
 small {
   display: block;
   color: var(--mute);
@@ -589,4 +603,71 @@ progress {
 }
 .graph .node {
   pointer-events: auto;
+}
+
+.workspace .graph {
+  padding-top: 70px;
+}
+.graph .hint {
+  top: 43px;
+  white-space: normal;
+  padding: 5px;
+}
+.view-switch,
+.step-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.view-switch {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 43px;
+  padding: 4px 10px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+}
+.view-switch button,
+.step-actions button {
+  padding: 8px;
+  font-size: 12px;
+}
+.view-switch .focus-toggle {
+  margin-left: auto;
+}
+.timeline-scroll {
+  height: 100%;
+  overflow: auto;
+  background: white;
+}
+.step-actions {
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.step-actions button {
+  color: var(--blue);
+  border: 1px solid var(--line);
+}
+footer select {
+  padding-inline: 5px;
+}
+@media (max-width: 900px) {
+  .view-switch {
+    height: 46px;
+    padding: 1px 4px;
+  }
+  .view-switch button,
+  .step-actions button,
+  footer select {
+    min-height: 44px;
+  }
+  .graph .hint {
+    top: 46px;
+    font-size: 10px;
+  }
+  footer span {
+    flex: 1;
+    min-width: 0;
+    padding: 0 4px;
+  }
 }

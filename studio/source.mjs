@@ -206,6 +206,34 @@ function readSteps(rows, run) {
       status,
       start: timestamp(row.started_at),
       end: timestamp(row.ended_at),
+      // A workflow route can survive even when the corresponding turn is gone.
+      attribution: {
+        model: fromRun.model
+          ? "turn"
+          : fromPlan.model
+            ? "plan"
+            : fromThread.model
+              ? "thread"
+              : null,
+        effort: fromRun.effort
+          ? "turn"
+          : plannedEffort
+            ? "plan"
+            : threadEffort
+              ? "thread"
+              : null,
+        account: fromRun.account
+          ? "turn"
+          : fromPlan.account
+            ? "plan"
+            : fromThread.account
+              ? "thread"
+              : identifier(selectedAccount?.instanceId)
+                ? "plan"
+                : account
+                  ? "thread"
+                  : null,
+      },
       model,
       effort: fromRun.effort ?? plannedEffort ?? threadEffort,
       account,

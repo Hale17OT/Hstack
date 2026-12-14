@@ -27,16 +27,30 @@ export function at(events, count) {
             model: step.model,
             effort: step.effort,
             account: step.account,
+            attribution: step.attribution,
             status: "running",
           },
     );
   }
   return [...state.values()];
 }
+export function replayPosition(events, anchor, runId) {
+  if (!anchor || anchor.run !== runId) return null;
+  const index = events.findIndex(
+    (e) => e.step.id === anchor.id && e.done === anchor.done,
+  );
+  if (index >= 0) return index + 1;
+  // A pruned milestone must not advance a paused replay to the final outcome.
+  return Math.max(
+    1,
+    events.findLastIndex((e) => Date.parse(e.time) < Date.parse(anchor.time)) +
+      1,
+  );
+}
 // Connect each start to the latest completed frontier. Overlapping intervals
 // share a predecessor, then converge at the next sequential step.
 export function links(steps) {
-  if (steps.some((s) => s.parentId || s.turn)) {
+  if (steps.some((s) => s.parentId || s.turn || s.continuationId)) {
     const visible = new Set(steps.map((s) => s.id));
     return steps
       .filter((s) => visible.has(s.parentId ?? s.continuationId))

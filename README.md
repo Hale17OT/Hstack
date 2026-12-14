@@ -26,6 +26,15 @@ Set `T3CODE_HOME` for a custom T3 home, `HSTACK_DB` for another T3 database or `
 
 Replay uses retained timestamps. Thread graphs group explicitly linked turns before pagination. Gray edges show delegation and blue edges show a return from a child or a resumed turn. Separate user requests stay separate even in the same thread. Scripted workflow connections infer ordering from timing. Missing results stay unknown. Local project names and environment, thread, run, step and provider identifiers are visible. Use Studio on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
 
+### Explore an execution
+
+In the sample history, open **Task Delivery** under the Skill filter. The five main turns include two parallel assignments, a review, a correction and a recheck.
+
+- **Execution** shows individual steps. Use the chevrons to fold branches. Select a step and choose **Focus path** to highlight its ancestors and descendants. Toggle **Focus** to clear the highlight. On large desktop graphs, drag the minimap or focus it and use the arrow keys.
+- **Stages** groups a T3 conversation by recorded turn. Scripted workflows use inferred stages. Expand a card to inspect individual steps.
+- **Timeline** lines up parallel work, review decisions, failures and recovery attempts. Select a bar to inspect a step. The tables sum recorded step durations, so simultaneous work can add up to more than the elapsed time. Routing plans and unverified selections do not establish which model actually ran.
+- **Replay from here** starts at the selected step's first event. Choose 1×, 2× or 4× to change the event rate. Use **Latest** to return to the current snapshot. On phones the three views are under **Graph**.
+
 Run `npm test` in `studio` for disposable SQLite and streaming checks. With Studio running, use `npx playwright install chromium` then `npm run check-ui` for desktop and mobile sample journeys. You can also set `BROWSER_CHANNEL=msedge` to use installed Edge.
 
 ## Set up

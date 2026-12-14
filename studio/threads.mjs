@@ -466,6 +466,11 @@ function step(row, id, label) {
       modelId(row.model) ??
       modelId(row.subagent_model),
     account: identifier(row.child_account) ?? identifier(row.account),
+    attribution: {
+      model: modelId(row.executed_model) ? "observed" : "selection",
+      account: identifier(row.child_account) ? "turn" : "selection",
+      effort: "selection",
+    },
     effort: identifier(effort),
     capacity: [],
     summary: null,

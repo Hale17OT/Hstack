@@ -70,19 +70,63 @@ try {
       .filter({ hasText: "Independent Review" })
       .click({ timeout: 5000 });
     await expect(page.locator(".inspector")).toContainText("Keyboard focus");
+    await click("Replay from here");
+    await click("Pause replay");
+    await expect(page.locator("footer")).toContainText("9/14");
+    await expect(page.locator(".inspector")).not.toContainText(
+      "Keyboard focus",
+    );
+    await expect(page.locator(".node")).toHaveCount(5);
+    await expect(page.locator(".graph-card.moving")).toHaveCount(0);
+    await click("Timeline");
+    await expect(page.locator(".timeline-scroll")).toContainText(
+      "Independent Review",
+    );
+    await expect(page.locator(".timeline-scroll")).not.toContainText(
+      "Fix Focus Return",
+    );
+    await click("Latest");
+    await expect(page.locator(".timeline-scroll")).toContainText(
+      "Fix Focus Return",
+    );
+    await page.screenshot({ path: "dist/timeline-" + width + ".png" });
+    await click("Stages");
+    await expect(page.locator(".hint")).toContainText("Inferred stages");
+    const planning = page.getByRole("button", {
+      name: /^Expand stage Planning/,
+    });
+    await planning.press("Enter");
+    await expect(page.locator(".nested-step")).toHaveCount(3);
+    await page.screenshot({ path: "dist/stages-" + width + ".png" });
+    await click("Execution");
+    await click("Focus");
+    await expect(page.locator(".focus-toggle")).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await click("Focus");
     await click("Previous event");
     await expect(page.locator("footer")).toContainText("13/14");
     await click("Latest");
     await click("Play replay");
     await expect(page.locator("footer")).toContainText("2/14");
     await click("Pause replay");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByRole("slider").press("Home");
+    await click("Next event");
+    await click("Play replay");
+    await expect(
+      page.locator(".react-flow__edge.moving path").first(),
+    ).toHaveCSS("animation-name", "none");
+    await click("Pause replay");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
     await click("Overview");
     await page.getByRole("textbox").fill("Atlas");
     await expect(page.locator(".row")).toHaveCount(1);
     await page.locator(".row").click();
     await page.locator(".step").filter({ hasText: "Vote Opus R1" }).click();
     await expect(page.locator(".inspector")).toContainText(
-      "Revision requested",
+      "Changes requested R1",
     );
     await click("Usage");
     await expect(page.locator("section")).toContainText("64%");
@@ -94,6 +138,118 @@ try {
     await group.selectOption("project");
     await expect(page.locator(".group")).toContainText("Billing");
     await expect(page.locator(".row")).toContainText("inferred");
+    await page.locator(".row").click();
+    await expect(page.locator(".node")).toHaveCount(10);
+    if (width === 1280) await expect(page.locator(".graph-map")).toBeVisible();
+    await page
+      .getByRole("button", { name: "Collapse branch Start #1" })
+      .click();
+    await expect(page.locator(".node")).toHaveCount(8);
+    await page.getByRole("button", { name: "Expand branch Start #1" }).click();
+    await expect(page.locator(".node")).toHaveCount(10);
+    await expect(
+      page.getByRole("button", { name: "Collapse branch Independent Review" }),
+    ).toHaveCount(0);
+    const slider = page.getByRole("slider");
+    await slider.press("Home");
+    for (let i = 1; i < 10; i++) await slider.press("ArrowRight");
+    await expect(page.locator(".node")).toHaveCount(5);
+    await page.waitForTimeout(400);
+    const transform = () =>
+      page
+        .locator(".react-flow__viewport")
+        .evaluate((el) => el.style.transform);
+    await page.locator(".react-flow__controls-zoomin").click();
+    await page.waitForTimeout(400);
+    const manual = await transform();
+    await click("Next event");
+    await expect(page.locator(".node")).toHaveCount(6);
+    await page.waitForTimeout(400);
+    expect(await transform()).toBe(manual);
+    await click("Latest");
+    await expect(page.locator(".node")).toHaveCount(10);
+    await page.waitForTimeout(350);
+    const firstFold = page.getByRole("button", {
+      name: "Collapse branch Start #1",
+    });
+    await page.keyboard.press("Tab");
+    await firstFold.focus();
+    const controls = page.locator(".graph-card button");
+    const order = await page.locator(".node").evaluateAll((nodes) =>
+      nodes.map((n) => {
+        const { x, y } = n.getBoundingClientRect();
+        return [y, x];
+      }),
+    );
+    expect(order).toEqual(
+      [...order].sort((a, b) => a[0] - b[0] || a[1] - b[1]),
+    );
+    for (let i = 1; i < (await controls.count()); i++) {
+      if (i > 1) await page.keyboard.press("Tab");
+      const control = controls.nth(i);
+      await expect(control).toBeFocused();
+      await expect
+        .poll(() =>
+          control.evaluate((el) => {
+            const pane = el.closest(".react-flow");
+            const renderer = pane.querySelector(".react-flow__renderer");
+            const box = el.getBoundingClientRect();
+            const bounds = pane.getBoundingClientRect();
+            const map = pane
+              .querySelector(".graph-map")
+              ?.getBoundingClientRect();
+            const bottom =
+              map?.width && box.right > map.left ? map.top : bounds.bottom - 64;
+            return (
+              renderer.scrollTop === 0 &&
+              renderer.scrollLeft === 0 &&
+              box.top >= bounds.top + 5 &&
+              box.bottom <= bottom - 5 &&
+              box.left >= bounds.left + 5 &&
+              box.right <= bounds.right - 5
+            );
+          }),
+        )
+        .toBe(true);
+    }
+    await expect(controls.last()).toContainText("Follow Up #5");
+    expect(
+      await page.locator(".react-flow__attribution a").evaluate((el) => {
+        const rect = el.getBoundingClientRect();
+        return (
+          rect.top >=
+            el.closest(".react-flow").getBoundingClientRect().bottom &&
+          rect.bottom <= el.closest(".graph").getBoundingClientRect().bottom
+        );
+      }),
+    ).toBe(true);
+    await page.screenshot({ path: "dist/focus-" + width + ".png" });
+    await click("Fit view");
+    await expect.poll(() => allNodesFit(page)).toBe(true);
+    const fitView = await transform();
+    await firstFold.press("Enter");
+    await expect(page.locator(".node")).toHaveCount(8);
+    await page.waitForTimeout(350);
+    expect(await transform()).toBe(fitView);
+    await slider.press("Home");
+    await slider.press("ArrowRight");
+    await slider.press("ArrowRight");
+    await click("Timeline");
+    await expect(page.locator(".insights-lane")).toHaveCount(3);
+    const marker = page
+      .locator(".insights-bar[data-point=true] span")
+      .filter({ hasText: "API Implementation" });
+    await expect(marker).toBeVisible();
+    await page.screenshot({ path: "dist/cursor-" + width + ".png" });
+    await click("Execution");
+    for (let i = 3; i < 6; i++) await click("Next event");
+    await expect(page.locator("footer")).toContainText("6/20");
+    await click("Fit view");
+    await expect.poll(() => allNodesFit(page)).toBe(true);
+    for (let i = 6; i < 18; i++) await click("Next event");
+    await expect(page.locator(".node")).toHaveCount(9);
+    await expect.poll(() => allNodesFit(page)).toBe(true);
+    await click("History");
     await group.selectOption("threadId");
     await source.selectOption("delegation");
     await expect(page.locator(".group")).toContainText("Thread demo-Billing1");

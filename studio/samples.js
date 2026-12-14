@@ -26,6 +26,7 @@ function run(workflow, name, day, rows, status = "completed") {
     model: models[m],
     effort: m === 1 ? "high" : "medium",
     kind: "agent",
+    attribution: { model: "observed", account: "turn", effort: "turn" },
     account: ["codex_1", "codex_2", "claudeAgent", "antigravity"][m],
     capacity: m < 2 ? capacity : [],
   }));
@@ -90,7 +91,7 @@ export const samples = [
     ["Astra concept", 40, 98, 1, "Explored a typographic direction."],
     ["Opus concept", 41, 95, 2, "Explored a modular direction."],
     ["Vote Astra R1", 100, 130, 1, "Approved R1"],
-    ["Vote Opus R1", 131, 182, 2, "Revision requested · Increase contrast."],
+    ["Vote Opus R1", 131, 182, 2, "Changes requested R1 · Increase contrast."],
     ["Vote Astra R2", 190, 210, 1, "Approved R2"],
     ["Vote Opus R2", 211, 224, 2, "Approved R2"],
     ["Canvas implementation", 225, 320, 1, "Frames created."],
@@ -114,31 +115,61 @@ export const samples = [
     ],
     "failed",
   ),
-  threadRun("skill", 11),
-  threadRun("delegation", 10),
+  deliveryRounds(),
+  delegation(),
 ];
 
-function threadRun(source, day) {
-  const skill = source === "skill";
-  const sample = run(
-    skill ? "task-delivery" : source,
-    skill ? "Task Delivery" : "Direct delegation",
-    day,
-    [
-      ["Parent", 0, 90, 1],
-      ["Implementation", 5, 45, 0, undefined, skill ? "completed" : "failed"],
-      ["Review", 50, 85, 2, undefined, skill ? "completed" : "interrupted"],
-    ],
-  );
+function deliveryRounds() {
+  const sample = run("task-delivery", "Task Delivery", 11, [
+    ["Start #1", 0, 18, 1],
+    ["UI implementation", 5, 74, 0],
+    ["API implementation", 7, 61, 1],
+    ["Follow-up #2", 76, 85, 1],
+    ["Independent review", 80, 108, 2, "Review requested changes"],
+    ["Follow-up #3", 110, 122, 1],
+    ["UI correction", 115, 159, 0],
+    ["Follow-up #4", 161, 173, 1],
+    ["Review recheck", 165, 185, 2, "Review passed"],
+    ["Follow-up #5", 188, 204, 1, "Verification complete."],
+  ]);
   return {
     ...sample,
-    source,
+    source: "skill",
     project: "Billing",
     threadId: "demo-Billing1",
-    confidence: skill ? "inferred" : "confirmed",
-    evidence: skill
-      ? "Skill request with recorded delegation."
-      : "Recorded child agents.",
+    confidence: "inferred",
+    evidence: "Sample delivery with parallel implementation and review.",
+    turnCount: 5,
+    steps: sample.steps.map((step, index) => {
+      const turn = [1, 1, 1, 2, 2, 3, 3, 4, 4, 5][index];
+      const parent = [0, 3, 5, 7, 9][turn - 1];
+      return {
+        ...step,
+        turn,
+        capacity: [],
+        parentId: parent === index ? undefined : sample.steps[parent].id,
+        continuationId:
+          parent === index && index
+            ? sample.steps[index === 3 ? 1 : index - 1].id
+            : undefined,
+      };
+    }),
+  };
+}
+
+function delegation() {
+  const sample = run("delegation", "Direct delegation", 10, [
+    ["Parent", 0, 90, 1],
+    ["Implementation", 5, 45, 0, undefined, "failed"],
+    ["Review", 50, 85, 2, undefined, "interrupted"],
+  ]);
+  return {
+    ...sample,
+    source: "delegation",
+    project: "Billing",
+    threadId: "demo-Billing1",
+    confidence: "confirmed",
+    evidence: "Recorded child agents.",
     end: sample.steps[0].end,
     steps: sample.steps.map((s) => ({
       ...s,
