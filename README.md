@@ -8,6 +8,24 @@ Three interactive skills and their scripted [T3 Code](https://t3.codes/) workflo
 | [Project Delivery](skills/project-delivery/SKILL.md) v11 | A project spanning multiple features | A working slice before expansion and a second review after integration |
 | [Design Studio](skills/design-studio/SKILL.md) v4 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
 
+## Hstack Studio
+
+Run the optional read-only dashboard with Node 22.18 or later from this checkout.
+
+```sh
+cd studio
+npm ci
+npm start
+```
+
+Open [Studio](http://127.0.0.1:4317/) or [explore sample runs](http://127.0.0.1:4317/?demo). Select a run to inspect its graph and agent steps. History opens replay. The download icon exports the full timeline as offline HTML. Usage shows the latest saved routing snapshot. **Check current usage** runs the configured local Codex probes on demand.
+
+Studio reads the newest 100 scripted Hstack runs from `~/.t3/userdata/statev2.sqlite`. Interactive skill conversations are outside that history. Set `T3CODE_HOME` for a custom T3 home, `HSTACK_DB` for a different workflow database or `PORT` for a different loopback port. Use the numeric loopback URL printed at startup. The sample page works without T3.
+
+Replay uses retained step timestamps. Parallel paths and connections are inferred. Missing results stay unknown. The service exposes local run, step and provider identifiers. Use it on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
+
+Run `npm test` in `studio` for disposable SQLite and streaming checks. With Studio running, use `npx playwright install chromium` then `npm run check-ui` for desktop and mobile sample journeys. You can also set `BROWSER_CHANNEL=msedge` to use installed Edge.
+
 ## Set up
 
 Use the latest main branch. Earlier commits reconstruct the development sequence from saved snapshots and chat records. Some intermediate versions are grouped, and historical versions can call paid models automatically.
