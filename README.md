@@ -10,6 +10,12 @@ Three interactive skills and their scripted [T3 Code](https://t3.codes/) workflo
 
 ## Hstack Studio
 
+Open [Workflow Designer](http://127.0.0.1:4317/#designer) after starting Studio. Choose a template in the library or start with a blank workflow. Drag steps onto the graph or press a step button to add one. In the inspector, select a step, edit its properties and choose destinations for each outcome. Use **Focus selected step** to zoom to a card and **Checks** to locate incomplete paths.
+
+**Save** stores a named draft in this browser. Change its name to save a copy. **Export** downloads a Studio JSON file containing the layout, assignments and account aliases you entered. Keep secrets out of these fields. Use **Import** to reopen it elsewhere. The three templates illustrate the registered workflows. Editing a draft never changes a T3 workflow or starts a run.
+
+Run `npm run check-designer` in `studio` with Studio running for the desktop and touch checks in Edge. Set `BROWSER_CHANNEL` to select a different installed browser channel.
+
 Run the optional read-only dashboard with Node 22.18 or later from this checkout.
 
 ```sh

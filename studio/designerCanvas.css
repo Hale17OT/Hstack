@@ -1,0 +1,165 @@
+.designer-canvas {
+  background: #f8faff;
+}
+.designer-canvas .react-flow__renderer {
+  overflow: clip;
+}
+.designer-canvas .react-flow__node-stage {
+  border-radius: 12px;
+}
+.designer-stage {
+  --accent: var(--blue);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 12px 5px;
+  border-radius: inherit;
+  background: white;
+  box-shadow:
+    inset 0 0 0 1px #cbd5e5,
+    0 3px 7px #2439610d;
+}
+.designer-stage[data-stage="start"],
+.designer-stage[data-stage="end"] {
+  --accent: #107453;
+}
+.designer-stage[data-stage="decision"],
+.designer-stage[data-stage="parallel"] {
+  --accent: #6542b2;
+}
+.designer-stage[data-stage="approval"] {
+  --accent: #975219;
+}
+.designer-stage:hover {
+  box-shadow:
+    inset 0 0 0 1px #879bec,
+    0 3px 8px #24396116;
+}
+.selected .designer-stage {
+  background: #fcfdff;
+  box-shadow:
+    inset 0 0 0 2px var(--blue),
+    0 0 0 4px #445fe61e,
+    0 3px 9px #24396112;
+}
+.designer-canvas .react-flow__node-stage:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 4px;
+}
+.designer-kind {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  text-transform: capitalize;
+}
+.designer-kind svg {
+  flex: none;
+}
+.designer-kind span {
+  margin-left: auto;
+  color: var(--mute);
+  font-weight: 500;
+  text-transform: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.designer-stage strong {
+  font-size: 14px;
+  letter-spacing: -0.25px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.designer-stage.compact .designer-kind {
+  display: none;
+}
+.designer-stage.compact strong {
+  font-size: 20px;
+}
+.designer-stage.compact .react-flow__handle {
+  font-size: 15px;
+}
+.designer-stage .react-flow__handle {
+  --route: #647aa2;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--route);
+  background: white;
+  color: var(--route);
+  border-radius: 20px;
+  font:
+    650 12px/1 "Inter Variable",
+    system-ui,
+    sans-serif;
+  text-transform: capitalize;
+}
+.designer-stage .react-flow__handle.source:empty {
+  background: var(--route);
+  border-color: white;
+  box-shadow: 0 0 0 1px var(--route);
+}
+.designer-stage .react-flow__handle.source:not(:empty) {
+  width: 78px;
+  height: 23px;
+  border-width: 1px;
+}
+.designer-stage .react-flow__handle::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+}
+.designer-stage
+  .react-flow__handle:is(:hover, .clickconnecting, .connectingfrom, .valid) {
+  box-shadow: 0 0 0 4px #445fe635;
+  background: var(--route);
+  color: white;
+}
+.designer-canvas .react-flow__controls {
+  border-radius: 9px;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 3px 8px #24396112;
+}
+.designer-canvas .react-flow__controls-button {
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border-radius: 0;
+}
+.designer-canvas .react-flow__controls-button.designer-focus {
+  width: auto;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.designer-canvas .react-flow__controls-button svg {
+  max-width: 15px;
+  max-height: 15px;
+}
+.designer-canvas .react-flow__controls-button svg.lucide {
+  fill: none;
+}
+.designer-canvas .react-flow__attribution a {
+  padding: 3px 6px;
+  color: var(--mute);
+  font-size: 11px;
+}
+@media (pointer: coarse) {
+  .designer-canvas .react-flow__controls-button {
+    width: 44px;
+    height: 44px;
+  }
+}

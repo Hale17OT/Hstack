@@ -6,7 +6,8 @@
     "test": "node --test *.test.mjs",
     "build": "vite build",
     "start": "npm run build && node server.mjs",
-    "check-ui": "node check-ui.mjs"
+    "check-ui": "node check-ui.mjs",
+    "check-designer": "node check-designer.mjs"
   },
   "keywords": [],
   "type": "module",

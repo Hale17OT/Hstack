@@ -44,3 +44,27 @@ Assign visible intervals to lanes with a stable start-time order and reuse lanes
 ### Verification and recovery
 
 Extend disposable snapshot and timeline fixtures to check tied milestones, missing and pruned evidence, overlapping intervals, collapse across recorded links, and result visibility at each prefix. Use the existing Studio UI harness for desktop and mobile sample journeys, including keyboard use and reduced motion. Test read failure and reconnect with the last successful snapshot retained. On resync, reconcile selection by ID and keep playback paused at the retained milestone or nearest earlier frame if it disappeared. Keep latest mode following incoming updates. If layout fails, retain the shared step list, timeline and details. Check that SSE and the full-run HTML export preserve their existing privacy boundaries.
+
+## Phase 4 — Workflow Designer technical plan
+
+### Draft model and Studio integration
+
+Designer owns a draft with four fields, `version` (1), `name`, `nodes` and `edges`. Each node has a stable ID, type, label and x/y coordinates. Agent and review nodes carry model, account alias, effort and assignment. Each edge has an ID, source, target and route. The format version is independent of T3 workflow versions.
+
+Using React Flow's node and edge objects as the stored format would simplify UI wiring and couple saved files to renderer state. Store domain records and derive React Flow nodes, edges and the keyboard and touch editor from the same draft. Keep selection and viewport transient. Send canvas operations, form edits and list actions through the same edit functions so the views share validation and produce the same saved graph.
+
+Each parallel split has at least two distinct destinations. Branches can converge on a shared downstream step. Decisions have yes/no routes, approvals have approve/reject and reviews have pass/changes. Conditions are descriptive text. A changes edge returns to a forward ancestor, with a correction limit of 1–10 and an implied stop on exhaustion. Validation checks cycles and reachability on the forward graph independently of correction edges.
+
+### Persistence and T3 boundary
+
+Each saved name maps to a localStorage entry under `hstack.designer.v1/`. Changing the name and saving creates a copy. Edits replace objects without mutating the template fixtures. Before replacing state, the importer checks JSON structure, IDs, endpoints, routes and size (1 MiB, 200 nodes, 600 edges). Incomplete logic remains editable. Storage errors retain the active draft. Export includes authored assignments and account aliases. Never put credentials in these fields.
+
+T3 loads TypeScript source that registers `T3.workflow(name, { version, payload }, handler)` with an Effect handler. Its definition save contract accepts a file name and source text. Hstack uses typed `T3.agent.try` stages with model and provider settings, `T3.ask` for human decisions, `T3.stop` for terminal blocks and `T3.within` for concurrency limits. A designer split and join expresses intended parallel work. T3 pool limits control admission to a shared resource. Phase 4 produces only Studio JSON. It adds no TypeScript generation, T3 file or RPC writes, account probes, run controls or server endpoints. Keep the existing viewer projections, usage check and SSE path intact.
+
+### Templates and verification
+
+- **Task Delivery** (`task-delivery@10`) shows scope and routing, optional design, implementation and verification, with a conditional independent review and correction path.
+- **Project Delivery** (`project-delivery@11`) shows requirements, optional human clarification and design, a verified core slice with independent review, MVP completion and final review.
+- **Design Studio** (`design-studio@4`) shows target inspection, distinct pitches, synthesis, votes on the same revision, clarification when consensus stalls, one canvas writer and independent rendered review. The draft bounds correction explicitly. Each template simplifies script behavior and does not mirror dynamic routing, retries or scheduling.
+
+Run `npm test`, `npm run check-designer` and `npm run check-ui` from Studio with the production build running. Check desktop dragging and mobile inspector edits, template isolation, correction bounds, round trips and import failure.

@@ -2,6 +2,7 @@
 import { createRoot } from "react-dom/client";
 import {
   Layers,
+  PencilRuler,
   Workflow,
   LayoutDashboard,
   History,
@@ -25,6 +26,7 @@ import { samples } from "./samples";
 import { milestones, at, title, replayPosition } from "./timeline";
 import { Mark, modelName } from "./ui";
 const Graph = lazy(() => import("./Graph"));
+const Designer = lazy(() => import("./Designer.jsx"));
 const Insights = lazy(() => import("./Insights.jsx"));
 const date = (t) =>
   t
@@ -42,10 +44,18 @@ const duration = (s) =>
     : "—";
 const tabs = {
   Canvas: Workflow,
+  Designer: PencilRuler,
   Overview: LayoutDashboard,
   Usage: ChartNoAxesColumn,
   History,
 };
+function currentTab() {
+  return (
+    Object.keys(tabs).find(
+      (name) => location.hash === "#" + name.toLowerCase(),
+    ) ?? "Canvas"
+  );
+}
 function Usage({ run, demo }) {
   const [rows, setRows] = useState(null),
     [busy, setBusy] = useState(false),
@@ -679,8 +689,28 @@ function App() {
   });
   const [initialPane, setInitialPane] = useState("Steps");
   const [id, setId] = useState(null),
-    [tab, go] = useState("Canvas"),
+    [tab, setTab] = useState(currentTab),
     [anchor, setAnchor] = useState(null);
+  const [visited, setVisited] = useState(tab === "Designer");
+  function showTab(name) {
+    if (name === "Designer") setVisited(true);
+    setTab(name);
+  }
+  useEffect(() => {
+    const restore = () => showTab(currentTab());
+    window.addEventListener("hashchange", restore);
+    return () => window.removeEventListener("hashchange", restore);
+  }, []);
+  function go(name) {
+    if (name === tab) return;
+    const hash = name === "Canvas" ? "" : "#" + name.toLowerCase();
+    window.history.pushState(
+      null,
+      "",
+      location.pathname + location.search + hash,
+    );
+    showTab(name);
+  }
   useEffect(() => {
     if (demo) return;
     const stream = new EventSource(
@@ -754,90 +784,101 @@ function App() {
           {demo ? "Return to T3" : "Explore sample"}
         </a>
       </header>
-      <div className="bar">
-        <div className="source" aria-live="polite">
-          {demo
-            ? "Sample data"
-            : status === "Connected"
-              ? "● T3 local"
-              : "T3 offline"}
-        </div>
-        {run && (
-          <>
-            <span>{title(run.workflow)}</span>
-            <ChevronRight size={14} />
-            <select
-              aria-label="Run"
-              value={run.id}
-              onChange={(e) => open(e.target.value)}
-            >
-              {data.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.project && r.project + " · "}
-                  {r.turnCount && r.turnCount + " turns | "}
-                  {r.title || r.id} · {date(r.start)}
-                </option>
-              ))}
-            </select>
-            <div className="bar-actions">
-              <button
-                aria-label="Export full run as HTML"
-                title="Export full run as HTML"
-                onClick={() => exportRun(run)}
-              >
-                <Download size={15} />
-              </button>
-              <RunStatus status={runStatus} steps={steps} />
-            </div>
-          </>
-        )}
-      </div>
-      {!demo && status !== "Connected" && (
-        <div role="alert">
-          {status}
-          {data.length ? " · Showing last known data" : ""}
+      {visited && (
+        <div className="designer-host" hidden={tab !== "Designer"}>
+          <Suspense fallback={<p>Opening Designer…</p>}>
+            <Designer visible={tab === "Designer"} />
+          </Suspense>
         </div>
       )}
-      {tab === "Usage" ? (
-        <Usage key={run?.id} run={run} demo={demo} />
-      ) : tab !== "Canvas" && (run || history.hasMore) ? (
-        <Directory
-          tab={tab}
-          runs={data}
-          open={open}
-          filters={filters}
-          change={change}
-          hasMore={history.hasMore}
-          loading={limit !== history.limit}
-          loadOlder={() => setLimit(limit + 100)}
-        />
-      ) : !run ? (
-        <section className="empty">
-          <Workflow size={40} />
-          <h1>No Hstack runs yet</h1>
-          <p>
-            Run an Hstack workflow, use a delivery or design skill, or delegate
-            work in T3. Recorded activity will appear here.
-          </p>
-          <a className="primary" href="?demo">
-            Explore sample runs <ChevronRight size={16} />
-          </a>
-        </section>
-      ) : (
+      {tab !== "Designer" && (
         <>
-          <h1 className="sr-only">
-            Execution canvas for {run.title || run.id}
-          </h1>
-          <Workspace
-            key={run.id}
-            initialPane={initialPane}
-            run={run}
-            cursor={cursor}
-            seek={seek}
-            steps={steps}
-            events={events}
-            count={count}
-          />
+          <div className="bar">
+            <div className="source" aria-live="polite">
+              {demo
+                ? "Sample data"
+                : status === "Connected"
+                  ? "● T3 local"
+                  : "T3 offline"}
+            </div>
+            {run && (
+              <>
+                <span>{title(run.workflow)}</span>
+                <ChevronRight size={14} />
+                <select
+                  aria-label="Run"
+                  value={run.id}
+                  onChange={(e) => open(e.target.value)}
+                >
+                  {data.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.project && r.project + " · "}
+                      {r.turnCount && r.turnCount + " turns | "}
+                      {r.title || r.id} · {date(r.start)}
+                    </option>
+                  ))}
+                </select>
+                <div className="bar-actions">
+                  <button
+                    aria-label="Export full run as HTML"
+                    title="Export full run as HTML"
+                    onClick={() => exportRun(run)}
+                  >
+                    <Download size={15} />
+                  </button>
+                  <RunStatus status={runStatus} steps={steps} />
+                </div>
+              </>
+            )}
+          </div>
+          {!demo && status !== "Connected" && (
+            <div role="alert">
+              {status}
+              {data.length ? " · Showing last known data" : ""}
+            </div>
+          )}
+          {tab === "Usage" ? (
+            <Usage key={run?.id} run={run} demo={demo} />
+          ) : tab !== "Canvas" && (run || history.hasMore) ? (
+            <Directory
+              tab={tab}
+              runs={data}
+              open={open}
+              filters={filters}
+              change={change}
+              hasMore={history.hasMore}
+              loading={limit !== history.limit}
+              loadOlder={() => setLimit(limit + 100)}
+            />
+          ) : !run ? (
+            <section className="empty">
+              <Workflow size={40} />
+              <h1>No Hstack runs yet</h1>
+              <p>
+                Run an Hstack workflow, use a delivery or design skill, or
+                delegate work in T3. Recorded activity will appear here.
+              </p>
+              <a className="primary" href="?demo">
+                Explore sample runs <ChevronRight size={16} />
+              </a>
+            </section>
+          ) : (
+            <>
+              <h1 className="sr-only">
+                Execution canvas for {run.title || run.id}
+              </h1>
+              <Workspace
+                key={run.id}
+                initialPane={initialPane}
+                run={run}
+                cursor={cursor}
+                seek={seek}
+                steps={steps}
+                events={events}
+                count={count}
+              />
+            </>
+          )}
         </>
       )}
     </main>

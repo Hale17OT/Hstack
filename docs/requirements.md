@@ -33,3 +33,14 @@ A local operator can follow Task Delivery, Project Delivery and Design Studio ru
 - At 1280 × 800, verify keyboard and pointer access to zoom, minimap, focus, branch toggles and replay controls. At 390 × 844, verify touch access to selection, branch toggles, scrubbing and details without page-level horizontal scroll. Provide equivalent list navigation when the minimap is hidden or the graph cannot lay out.
 - Use sample runs with overlapping work, nested branches, review loops, failure, fallback and missing evidence. At each replay position, check that views agree on which steps and results are visible. Check reduced motion and recovery from an interrupted stream, preserving a paused historical position and resuming updates when the connection returns.
 - Keep T3 access read-only. Use existing dependencies and storage, keep raw prompts, replies and credentials out of all views and payloads, and keep account IDs and quota data out of the offline export.
+
+## Phase 4 — Workflow Designer
+
+Studio users can draft a workflow from a blank canvas or an editable example, validate its structure, and share it as versioned JSON. Drafts are non-executable. The run viewer, replay, HTML export and read-only server remain available alongside the designer.
+
+- **WD-1** Add, select, move, connect, edit and delete steps and connections with React Flow drag and drop. Provide equivalent keyboard and touch controls through a step list, connection controls and a properties panel. Every edit must be available without dragging.
+- **WD-2** Configure a model, account alias, effort and assignment on each agent or reviewer. Make it clear that account availability is unverified.
+- **WD-3** Model sequential steps, parallel branches, decisions with labeled outcomes, agent review and human approval. Allow a changes-requested outcome to return to an earlier step for a bounded correction loop. Stop after the chosen correction limit.
+- **WD-4** Report issues against steps, connections or draft fields. Catch missing assignments or references, duplicate IDs, invalid or unreachable connections, incomplete outcomes, parallel splits with fewer than two distinct destinations and unbounded cycles. Drafts with incomplete workflow logic can still be saved and edited.
+- **WD-5** Save and reopen drafts in the same browser. Import and export versioned JSON with layout, agent settings and assignments. Verify that export and re-import preserve the graph and that malformed or unsupported files leave the active draft intact. Never read credentials, live quotas or observed run data into drafts.
+- **WD-6** Offer independent editable copies of Task Delivery, Project Delivery and Design Studio. Show their characteristic routing, review and approval stages as illustrative designs. Test their creation, editing and persistence on desktop, with keyboard alone and on a narrow touch viewport. Verify the existing viewer still loads and replays samples.

@@ -1,0 +1,306 @@
+.wd-saved {
+  display: flex;
+  align-items: center;
+}
+.wd-saved button:first-child {
+  min-width: 0;
+}
+.wd-saved button:first-child svg {
+  flex: none;
+}
+.wd-saved button:last-child {
+  width: auto;
+  color: var(--mute);
+}
+.wd-checks button:not(:first-child) {
+  display: block;
+  line-height: 1.5;
+  border-top: 1px solid var(--line);
+}
+.wd-checks strong {
+  display: block;
+  color: var(--blue);
+}
+.wd [role="alert"] {
+  overflow: auto;
+  max-height: 20vh;
+  overflow-wrap: anywhere;
+}
+.designer-host {
+  flex: 1;
+  min-height: 0;
+}
+.wd {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+}
+.wd-tools,
+.wd-bottom,
+.wd-switch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.wd-tools small {
+  margin-right: auto;
+}
+.wd small,
+.wd-bottom {
+  color: var(--mute);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.wd-tools input:not([hidden]) {
+  font-size: 15px;
+  font-weight: 650;
+  width: min(32vw, 360px);
+  border-color: transparent;
+}
+.wd-tools input:hover,
+.wd-tools input:focus {
+  border-color: var(--line);
+}
+.wd-body {
+  display: grid;
+  grid-template-columns: 214px minmax(0, 1fr) 296px;
+  min-height: 0;
+  flex: 1;
+  position: relative;
+}
+.wd-properties,
+.wd-library,
+.wd-checks {
+  overflow: auto;
+  padding: 18px;
+  min-width: 0;
+  background: white;
+  overflow-wrap: anywhere;
+}
+.wd-library {
+  border-right: 1px solid var(--line);
+  padding: 18px 14px;
+}
+.wd-library button,
+.wd-checks button {
+  width: 100%;
+  text-align: left;
+  min-height: 38px;
+}
+.wd-library button[draggable] {
+  cursor: grab;
+}
+.wd-library button svg:first-child {
+  color: var(--blue);
+  flex: none;
+}
+.wd-library button svg:last-child:not(:only-child) {
+  margin-left: auto;
+  color: var(--mute);
+}
+.wd-library small {
+  display: block;
+  margin: 0 6px 10px;
+}
+.wd-library .wd-heading {
+  padding-left: 6px;
+}
+.wd-heading {
+  font-size: 11px;
+  color: var(--mute);
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  margin: 20px 0 10px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.wd-heading:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border: 0;
+}
+.wd-graph {
+  min-width: 0;
+  min-height: 0;
+  background: #f7f9fc;
+  position: relative;
+}
+.wd-properties,
+.wd-checks {
+  border-left: 1px solid var(--line);
+}
+.wd-checks {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 296px;
+  z-index: 6;
+}
+.wd-body[data-pane="Checks"] .wd-properties {
+  visibility: hidden;
+}
+.wd label {
+  font-weight: 550;
+  font-size: 12px;
+  display: block;
+  margin-bottom: 12px;
+}
+.wd input,
+.wd select,
+.wd textarea {
+  font:
+    400 13px/1.45 "Inter Variable",
+    system-ui,
+    sans-serif;
+  color: inherit;
+  border: 1px solid #ced5e2;
+  background: white;
+  border-radius: 7px;
+  padding: 8px 10px;
+  width: 100%;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+.wd textarea {
+  resize: vertical;
+}
+.wd label > * {
+  display: block;
+  margin-top: 5px;
+}
+.wd-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.wd-route > div {
+  display: flex;
+  justify-content: space-between;
+  background: #f3f5fb;
+  border-radius: 7px;
+  margin-bottom: 7px;
+}
+.wd-route button {
+  min-width: 0;
+  text-align: left;
+  background: transparent;
+  color: var(--blue);
+  overflow-wrap: anywhere;
+}
+.wd-route button:last-child {
+  flex: none;
+}
+.wd-route button:hover {
+  background: #e6ebfa;
+}
+.wd summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: var(--mute);
+}
+.wd-delete {
+  color: #aa3434;
+  margin-top: 10px;
+}
+.wd-bottom {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  justify-content: space-between;
+  padding-block: 4px;
+}
+.wd-bottom button {
+  color: #17644d;
+}
+.wd-bottom .wd-warn {
+  color: #954803;
+}
+.wd-switch {
+  display: none;
+}
+@media (max-width: 900px) {
+  .wd-tools {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .wd-tools input[aria-label] {
+    grid-column: span 2;
+    width: 100% !important;
+  }
+  .wd-tools small {
+    grid-column: span 2;
+    text-align: right;
+    padding-right: 10px;
+  }
+  .wd-tools button {
+    justify-content: center;
+    width: 100%;
+  }
+  nav {
+    gap: 0;
+  }
+  nav button svg {
+    display: none;
+  }
+  .wd-switch {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 8px;
+  }
+  .wd-tools {
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    gap: 2px;
+    justify-content: space-between;
+  }
+  .wd-tools input:not([hidden]) {
+    width: 58%;
+  }
+  .wd-tools small {
+    margin: 0;
+  }
+  .wd-tools button,
+  .wd-switch button {
+    font-size: 12px;
+    padding: 8px;
+    min-height: 44px;
+    gap: 4px;
+  }
+  .wd-body {
+    display: block;
+  }
+  .wd-body > * {
+    width: 100%;
+    height: 100%;
+    border: none;
+    display: none;
+  }
+  .wd-body[data-pane="Library"] .wd-library,
+  .wd-body[data-pane="Inspect"] .wd-properties,
+  .wd-body[data-pane="Graph"] .wd-graph,
+  .wd-body[data-pane="Checks"] .wd-checks {
+    display: block;
+  }
+  .wd-bottom span + span {
+    display: none;
+  }
+  .wd-body
+    :is(.wd-library, .wd-properties, .wd-checks)
+    :is(button, input, select, summary) {
+    min-height: 44px;
+  }
+  .wd label > * {
+    font-size: 16px;
+  }
+}
+@media (max-width: 370px) {
+  nav button {
+    font-size: 11px;
+    padding-inline: 2px;
+  }
+  .wd-tools button svg {
+    display: none;
+  }
+}
