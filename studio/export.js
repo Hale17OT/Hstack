@@ -17,6 +17,12 @@ export function exportRun(run) {
   );
   append(page.body, "h1", run.title);
   append(page.body, "p", [run.workflow, run.status, run.start].join(" · "));
+  if (run.source)
+    append(
+      page.body,
+      "p",
+      [run.source, run.confidence, run.evidence].filter(Boolean).join(" · "),
+    );
   const start = Date.parse(run.start);
   const span = Math.max(
     1,

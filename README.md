@@ -18,11 +18,13 @@ npm ci
 npm start
 ```
 
-Open [Studio](http://127.0.0.1:4317/) or [explore sample runs](http://127.0.0.1:4317/?demo). Select a run to inspect its graph and agent steps. History opens replay. The download icon exports the full timeline as offline HTML. Usage shows the latest saved routing snapshot. **Check current usage** runs the configured local Codex probes on demand.
+Open [Studio](http://127.0.0.1:4317/) or [explore sample runs](http://127.0.0.1:4317/?demo). Select a run to inspect its graph and agent steps. History opens the full recorded graph. Press Play to replay from the first event or drag the timeline to inspect a specific moment. The download icon exports the full timeline as offline HTML. Usage shows the latest saved routing snapshot. **Check current usage** runs the configured local Codex probes on demand.
 
-Studio reads the newest 100 scripted Hstack runs from `~/.t3/userdata/statev2.sqlite`. Interactive skill conversations are outside that history. Set `T3CODE_HOME` for a custom T3 home, `HSTACK_DB` for a different workflow database or `PORT` for a different loopback port. Use the numeric loopback URL printed at startup. The sample page works without T3.
+Studio reads the newest 100 scripted Hstack runs, all live thread runs and the newest 100 finished thread runs in `~/.t3/userdata/statev2.sqlite`. Thread runs include interactive skill activity and direct agent delegations. Live runs appear first, including turns whose child agents are still active. Expand History to load 100 more finished thread runs at a time. In **Overview** or **History**, choose a source, search a project or thread ID, or group results by project or thread. Open a thread run to see the evidence for its classification. **Open in T3** requires T3 desktop and the matching `environment-id` file beside the database.
 
-Replay uses retained step timestamps. Parallel paths and connections are inferred. Missing results stay unknown. The service exposes local run, step and provider identifiers. Use it on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
+Set `T3CODE_HOME` for a custom T3 home, `HSTACK_DB` for another T3 database or `PORT` for a different loopback port. Use the numeric loopback URL printed at startup. The sample page works without T3.
+
+Replay uses retained timestamps. Thread graphs group explicitly linked turns before pagination. Gray edges show delegation and blue edges show a return from a child or a resumed turn. Separate user requests stay separate even in the same thread. Scripted workflow connections infer ordering from timing. Missing results stay unknown. Local project names and environment, thread, run, step and provider identifiers are visible. Use Studio on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
 
 Run `npm test` in `studio` for disposable SQLite and streaming checks. With Studio running, use `npx playwright install chromium` then `npm run check-ui` for desktop and mobile sample journeys. You can also set `BROWSER_CHANNEL=msedge` to use installed Edge.
 

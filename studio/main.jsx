@@ -112,24 +112,96 @@ function Usage({ run, demo }) {
     </section>
   );
 }
-function Directory({ runs, open, tab }) {
-  const [query, search] = useState(""),
-    [filter, set] = useState("All");
+const sources = {
+  workflow: "Workflow",
+  skill: "Skill",
+  delegation: "Delegation",
+};
+function origin(run) {
+  return [sources[run.source || "workflow"], run.confidence]
+    .filter(Boolean)
+    .join(" · ");
+}
+function threadName(run) {
+  return run.threadId
+    ? "Thread " +
+        (run.threadId.length > 16 ? run.threadId.slice(-12) : run.threadId)
+    : "No thread";
+}
+function RunStatus({ status, steps }) {
+  const children = steps.filter((s) => s.parentId);
+  const outcomes = ["failed", "interrupted"]
+    .map((state) => [state, children.filter((s) => s.status === state).length])
+    .filter(([, count]) => count)
+    .map(([state, count]) => `${count} ${state}`);
+  return (
+    <div className="state run-status">
+      <Mark state={status} />
+      <div>
+        <span>{status}</span>
+        {!!outcomes.length && (
+          <small className="child-outcomes">
+            Children · {outcomes.join(" · ")}
+          </small>
+        )}
+      </div>
+    </div>
+  );
+}
+function Directory({
+  runs,
+  open,
+  tab,
+  filters,
+  change,
+  hasMore,
+  loading,
+  loadOlder,
+}) {
+  const { query, filter, source, group } = filters;
+  const field = (key) => (e) => change({ ...filters, [key]: e.target.value });
   const matches = runs.filter(
     (r) =>
       (filter === "All" || r.status === filter) &&
-      [r.title, title(r.workflow), r.id]
+      (!source || (r.source || "workflow") === source) &&
+      [
+        r.title,
+        title(r.workflow),
+        r.id,
+        r.project,
+        r.threadId,
+        r.confidence,
+        ...r.steps.flatMap((s) => [
+          s.assignment?.name,
+          ...(s.assignment?.topics ?? []),
+        ]),
+      ]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase()),
   );
+  const groups = new Map();
+  for (const run of matches) {
+    const key = group ? run[group] || "" : "";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(run);
+  }
   return (
     <section>
       <h1>{tab}</h1>
       {tab === "Overview" && (
         <div className="metrics">
           {Object.entries({
-            "Active runs": runs.filter((r) => !r.end).length,
+            "Active runs": runs.filter((r) =>
+              [
+                "running",
+                "pending",
+                "queued",
+                "starting",
+                "preparing",
+                "waiting",
+              ].includes(r.status),
+            ).length,
             "Agent steps": runs
               .flatMap((r) => r.steps)
               .filter((s) => s.kind === "agent").length,
@@ -145,54 +217,101 @@ function Directory({ runs, open, tab }) {
       <div className="filters">
         <input
           aria-label="Search runs"
-          placeholder="Search runs or workflows"
+          placeholder="Search runs, projects or threads"
           value={query}
-          onChange={(e) => search(e.target.value)}
+          onChange={field("query")}
         />
-        <select
-          aria-label="Status"
-          value={filter}
-          onChange={(e) => set(e.target.value)}
-        >
-          {["All", ...new Set(runs.map((r) => r.status))].map((v) => (
-            <option key={v}>{v}</option>
+        <select aria-label="Source" value={source} onChange={field("source")}>
+          <option value="">All sources</option>
+          {Object.entries(sources).map(([key, label]) => (
+            <option key={key} value={key}>
+              {label}
+            </option>
           ))}
         </select>
+        <select aria-label="Status" value={filter} onChange={field("filter")}>
+          {Array.from(
+            new Set(["All", ...runs.map((r) => r.status), filter]),
+          ).map((v) => (
+            <option key={v} value={v}>
+              {v === "All" ? "All statuses" : v}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Group by" value={group} onChange={field("group")}>
+          <option value="">Newest first</option>
+          <option value="project">By project</option>
+          <option value="threadId">By thread</option>
+        </select>
       </div>
-      {matches.map((r) => (
-        <button
-          className="row"
-          key={r.id}
-          onClick={() => open(r.id, tab === "History")}
-        >
-          <Mark state={r.status} />
-          <span>
-            <strong>{r.title || r.id}</strong>
-            <small>
-              {title(r.workflow)} · {date(r.start)}
-            </small>
-          </span>
-          {r.status}
-          <ChevronRight size={16} />
-        </button>
+      {Array.from(groups, ([key, items]) => (
+        <React.Fragment key={key}>
+          {group && (
+            <h3 className="group">
+              {group === "project"
+                ? key || "No project"
+                : key
+                  ? [items[0].project, threadName(items[0])]
+                      .filter(Boolean)
+                      .join(" · ")
+                  : "No thread"}{" "}
+              <b>{items.length}</b>
+            </h3>
+          )}
+          {items.map((r) => (
+            <button className="row" key={r.id} onClick={() => open(r.id)}>
+              <span className="run-details">
+                <strong>{r.title || r.id}</strong>
+                <small>
+                  {r.turnCount && r.turnCount + " turns | "}
+                  {origin(r)} · {r.steps.length} recorded{" "}
+                  {r.steps.length === 1 ? "step" : "steps"} · {date(r.start)}
+                  {r.threadId && (
+                    <small>
+                      {[r.project, threadName(r)].filter(Boolean).join(" · ")}
+                    </small>
+                  )}
+                </small>
+                {r.steps.some((s) => s.assignment) && (
+                  <small>
+                    Inferred ·{" "}
+                    {[
+                      ...new Set(
+                        r.steps.map((s) => s.assignment?.name).filter(Boolean),
+                      ),
+                    ].join(" · ")}
+                  </small>
+                )}
+              </span>
+              <RunStatus status={r.status} steps={r.steps} />
+              <ChevronRight size={16} />
+            </button>
+          ))}
+        </React.Fragment>
       ))}
-      {!matches.length && <p>No matching runs.</p>}
+      {!matches.length && (
+        <p>No matching runs. Try clearing a filter or changing your search.</p>
+      )}
+      {hasMore && (
+        <button className="load-older" onClick={loadOlder} disabled={loading}>
+          {loading ? "Loading older history…" : "Load older history"}
+        </button>
+      )}
     </section>
   );
 }
-function Workspace({ run, replay }) {
-  const events = milestones(run);
-  const [cursor, seek] = useState(replay ? 1 : null),
-    [playing, play] = useState(false),
+function Workspace({ run, cursor, seek, events, count, steps, initialPane }) {
+  const [playing, play] = useState(false),
     [selected, pick] = useState(null),
-    [mobile, setMobile] = useState("Steps");
-  const count = Math.min(cursor ?? events.length, events.length);
-  const steps = cursor === null ? run.steps : at(events, count);
+    [mobile, setMobile] = useState(initialPane);
   const current = events[count - 1];
   const active =
     steps.find((s) => s.id === selected) ||
+    (run.turnCount && cursor === null && steps[0]) ||
     steps.find((s) => s.id === current?.step.id) ||
     steps.at(-1);
+  const childUrl =
+    active?.parentId && run.steps.find((s) => s.id === active.id)?.threadUrl;
   function move(n) {
     play(false);
     seek(n);
@@ -235,6 +354,21 @@ function Workspace({ run, replay }) {
           <h3>
             Execution steps <b>{steps.length}</b>
           </h3>
+          {run.threadId && (
+            <div className="context">
+              <strong>{origin(run)}</strong>
+              {run.turnCount && <small>{run.turnCount} linked turns</small>}
+              <small>
+                {[run.project, threadName(run)].filter(Boolean).join(" · ")}
+              </small>
+              <small>{run.evidence}</small>
+              {run.threadUrl && (
+                <a href={run.threadUrl}>
+                  Open in T3 <ChevronRight size={14} />
+                </a>
+              )}
+            </div>
+          )}
           {steps.map((s) => (
             <button
               key={s.id}
@@ -254,7 +388,15 @@ function Workspace({ run, replay }) {
         </aside>
         <div className="graph">
           <div className="hint">
-            Inferred order · dashed = fix, retry, fallback or revision
+            {run.steps.length === 1
+              ? "Only one step recorded for this run"
+              : run.turnCount
+                ? "Blue = continuation | Gray = delegation"
+                : run.threadId
+                  ? steps.some((s) => s.assignment)
+                    ? "Recorded links · inferred roles"
+                    : "Recorded parent and child agents"
+                  : "Inferred order · dashed = fix, retry, fallback or revision"}
           </div>
           <Suspense fallback={<p>Arranging steps…</p>}>
             <Graph steps={steps} pick={inspect} active={active.id} />
@@ -270,6 +412,39 @@ function Workspace({ run, replay }) {
             <Mark state={active.status} />
             {active.status}
           </div>
+          {active.turn && (
+            <div className="context">
+              <strong>Main agent turn #{active.turn}</strong>
+              {active.continuationId && (
+                <small>
+                  Continues{" "}
+                  {run.steps.find((s) => s.id === active.continuationId)?.label}
+                </small>
+              )}
+            </div>
+          )}
+          {active.parentId && run.threadId && (
+            <div className="context">
+              <strong>Assignment</strong>
+              {active.assignment ? (
+                <>
+                  <span>
+                    {[active.assignment.role, ...active.assignment.topics]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  <small>Inferred from the delegation title</small>
+                </>
+              ) : (
+                <small>Purpose unavailable from the recorded title</small>
+              )}
+            </div>
+          )}
+          {childUrl && (
+            <a className="thread-link" href={childUrl}>
+              Open in T3 <ChevronRight size={14} />
+            </a>
+          )}
           <dl>
             {Object.entries({
               Model: modelName(active),
@@ -318,6 +493,7 @@ function Workspace({ run, replay }) {
         <button
           className="primary"
           aria-label={playing ? "Pause replay" : "Play replay"}
+          title={playing ? "Pause replay" : "Play replay"}
           onClick={() => {
             pick(null);
             if (count === events.length) seek(1);
@@ -359,27 +535,55 @@ function App() {
   const demo = location.search === "?demo";
   const [data, update] = useState(demo ? samples : []),
     [status, setStatus] = useState(demo ? "Sample data" : "Connecting…");
+  const [limit, setLimit] = useState(100);
+  const [history, setHistory] = useState({ limit: 100, hasMore: false });
+  const [filters, change] = useState({
+    query: "",
+    filter: "All",
+    source: "",
+    group: "",
+  });
+  const [initialPane, setInitialPane] = useState("Steps");
   const [id, setId] = useState(null),
     [tab, go] = useState("Canvas"),
-    [replay, setReplay] = useState(false);
+    [cursor, seek] = useState(null);
   useEffect(() => {
     if (demo) return;
-    const stream = new EventSource("/events");
+    const stream = new EventSource(
+      limit === 100 ? "/events" : `/events?limit=${limit}`,
+    );
     stream.onmessage = (e) => {
       const msg = JSON.parse(e.data);
-      if (msg.runs) update(msg.runs);
+      if (msg.runs) {
+        update(msg.runs);
+        setHistory({ limit, hasMore: msg.hasMore === true });
+      }
       setStatus(msg.error || "Connected");
     };
     stream.onerror = () => setStatus("Disconnected · Reconnecting…");
     return () => stream.close();
-  }, []);
+  }, [demo, limit]);
   const run = data.find((r) => r.id === id) || data[0];
+  const events = tab === "Canvas" && run ? milestones(run) : [];
+  const count = Math.min(cursor ?? events.length, events.length);
+  const isReplay = tab === "Canvas" && cursor !== null;
+  const steps = isReplay ? at(events, count) : (run?.steps ?? []);
+  const replayParent =
+    run?.threadId && !run.turnCount && steps.find((s) => !s.parentId);
+  const runStatus =
+    isReplay && count < events.length
+      ? replayParent?.status || "running"
+      : run?.status;
   useEffect(() => {
-    if (run && run.id !== id) setId(run.id);
+    if (run && run.id !== id) {
+      setId(run.id);
+      seek(null);
+    }
   }, [run, id]);
-  function open(id, replay = false) {
+  function open(id) {
     setId(id);
-    setReplay(replay);
+    setInitialPane(tab === "History" ? "Graph" : "Steps");
+    seek(null);
     go("Canvas");
   }
   return (
@@ -425,11 +629,13 @@ function App() {
             >
               {data.map((r) => (
                 <option key={r.id} value={r.id}>
+                  {r.project && r.project + " · "}
+                  {r.turnCount && r.turnCount + " turns | "}
                   {r.title || r.id} · {date(r.start)}
                 </option>
               ))}
             </select>
-            <div className="state">
+            <div className="bar-actions">
               <button
                 aria-label="Export full run as HTML"
                 title="Export full run as HTML"
@@ -437,8 +643,7 @@ function App() {
               >
                 <Download size={15} />
               </button>
-              <Mark state={run.status} />
-              {run.status}
+              <RunStatus status={runStatus} steps={steps} />
             </div>
           </>
         )}
@@ -451,27 +656,45 @@ function App() {
       )}
       {tab === "Usage" ? (
         <Usage key={run?.id} run={run} demo={demo} />
+      ) : tab !== "Canvas" && (run || history.hasMore) ? (
+        <Directory
+          tab={tab}
+          runs={data}
+          open={open}
+          filters={filters}
+          change={change}
+          hasMore={history.hasMore}
+          loading={limit !== history.limit}
+          loadOlder={() => setLimit(limit + 100)}
+        />
       ) : !run ? (
         <section className="empty">
           <Workflow size={40} />
           <h1>No Hstack runs yet</h1>
           <p>
-            Start Task Delivery, Project Delivery or Design Studio as a scripted
-            workflow in T3. Recorded steps will appear here.
+            Run an Hstack workflow, use a delivery or design skill, or delegate
+            work in T3. Recorded activity will appear here.
           </p>
           <a className="primary" href="?demo">
             Explore sample runs <ChevronRight size={16} />
           </a>
         </section>
-      ) : tab === "Canvas" ? (
+      ) : (
         <>
           <h1 className="sr-only">
             Execution canvas for {run.title || run.id}
           </h1>
-          <Workspace key={run.id} run={run} replay={replay} />
+          <Workspace
+            key={run.id}
+            initialPane={initialPane}
+            run={run}
+            cursor={cursor}
+            seek={seek}
+            steps={steps}
+            events={events}
+            count={count}
+          />
         </>
-      ) : (
-        <Directory tab={tab} runs={data} open={open} />
       )}
     </main>
   );

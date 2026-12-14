@@ -1,5 +1,12 @@
 ﻿import { DatabaseSync } from "node:sqlite";
 
+import {
+  isLive,
+  newestFirst,
+  readThreads,
+  threadHistoryPageSize,
+} from "./threads.mjs";
+
 const titles = {
   "task-delivery": "Task Delivery",
   "project-delivery": "Project Delivery",
@@ -208,14 +215,101 @@ function readSteps(rows, run) {
   });
 }
 
-export function readRuns(path) {
+// T3 can inject skill instructions directly into a prompt without a Skill
+// tool event. A request alone never creates a run or confirms execution.
+function classifyRequests(db, runs) {
+  const direct = new Map(
+    runs.filter((r) => r.source === "delegation").map((r) => [r.id, r]),
+  );
+  if (!direct.size) return;
+  const columns = db
+    .prepare("PRAGMA table_info(orchestration_v2_projection_messages)")
+    .all()
+    .map((c) => c.name);
+  if (
+    !["role", "run_id", "thread_id", "payload_json"].every((k) =>
+      columns.includes(k),
+    )
+  )
+    return;
+  const messages = db.prepare(`
+    SELECT m.run_id,m.thread_id,json_extract(m.payload_json,'$.text') AS request
+    FROM json_each(?) j
+    CROSS JOIN orchestration_v2_projection_messages m ON m.run_id = j.value
+    WHERE m.role='user' AND json_valid(m.payload_json) AND instr(m.payload_json,'$')>0
+  `);
+  const requests = new Map();
+  const ids = [...direct.keys()].map((id) => id.slice("thread:".length));
+  for (const { run_id, thread_id, request } of messages.iterate(
+    JSON.stringify(ids),
+  )) {
+    const run = direct.get("thread:" + run_id);
+    if (!run || run.threadId !== thread_id || typeof request !== "string")
+      continue;
+    const evidence = requests.get(run) ?? {
+      requested: new Set(),
+      negated: new Set(),
+    };
+    for (const clause of request.split(/[.!?;,\r\n]+(?=\s|$)/)) {
+      const negated =
+        /\b(?:no|not|never|avoid|skip|without|instead\s+of|rather\s+than|neither|nor|\w+n['’]t)\b/i.test(
+          clause,
+        );
+      if (
+        !negated &&
+        !/(?:^\s*|\b(?:use|using|via|with|invoke|apply|run)\s+(?:the\s+)?)\$(?:task-delivery|project-delivery|design-studio)(?![\w-])/i.test(
+          clause,
+        )
+      )
+        continue;
+      const target = negated ? evidence.negated : evidence.requested;
+      for (const match of clause.matchAll(
+        /\$(task-delivery|project-delivery|design-studio)(?![\w-])/gi,
+      ))
+        target.add(match[1].toLowerCase());
+    }
+    requests.set(run, evidence);
+  }
+  for (const [run, { requested, negated }] of requests) {
+    if (requested.size !== 1) continue;
+    const [workflow] = requested;
+    if (negated.has(workflow)) continue;
+    Object.assign(run, {
+      source: "skill",
+      workflow,
+      title: titles[workflow],
+      confidence: "inferred",
+      evidence:
+        "Explicit skill request and recorded delegation in the same turn.",
+    });
+  }
+}
+
+export function readRuns(path, skillCache, limit = threadHistoryPageSize) {
   const db = new DatabaseSync(path, { readOnly: true });
   try {
     db.exec("PRAGMA query_only = ON; PRAGMA busy_timeout = 250; BEGIN");
+    const hasProjects = ["project_id", "title", "workspace_root"].every((key) =>
+      db
+        .prepare(
+          "SELECT 1 FROM pragma_table_info('projection_projects') WHERE name=?",
+        )
+        .get(key),
+    );
     const runs = db
       .prepare(
         `
       SELECT run_id, workflow, version, status, started_at, ended_at,
+        ${
+          hasProjects
+            ? `CASE WHEN json_valid(input_json) THEN (
+          SELECT title FROM projection_projects
+          WHERE project_id = json_extract(input_json, '$.project')
+             OR workspace_root = json_extract(input_json, '$.project')
+          LIMIT 1
+        ) END`
+            : "NULL"
+        } AS project,
         CASE WHEN json_valid(input_json)
           THEN json_extract(input_json, '$.parentProviderInstanceId') END AS parent
       FROM workflow_runs
@@ -266,7 +360,12 @@ export function readRuns(path) {
       ORDER BY s.started_at, s.rowid
     `);
 
-    return runs.map((run) => ({
+    const scripted = runs.map((run) => ({
+      source: "workflow",
+      project: /^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,79}$/u.test(run.project ?? "")
+        ? run.project
+        : null,
+      confidence: "confirmed",
       id: run.run_id,
       workflow: run.workflow,
       // Delivery workflows can set the stored title to the full task brief.
@@ -277,6 +376,18 @@ export function readRuns(path) {
       parent: identifier(run.parent),
       steps: readSteps(steps.all(run.run_id), run),
     }));
+    const { runs: threads, hasMore } = readThreads(db, skillCache, limit);
+    classifyRequests(db, threads);
+    for (const run of threads)
+      if (run.source === "skill") run.title = titles[run.workflow];
+    return {
+      runs: scripted
+        .concat(threads)
+        .sort(
+          (a, b) => Number(isLive(b)) - Number(isLive(a)) || newestFirst(a, b),
+        ),
+      hasMore,
+    };
   } finally {
     db.close();
   }

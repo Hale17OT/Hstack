@@ -16,6 +16,92 @@ function fixture(t) {
   return join(directory, "statev2.sqlite");
 }
 
+test("group scripted runs by a known project without disclosing workspace paths", (t) => {
+  const path = fixture(t);
+  seed(path, ({ db, run }) => {
+    db.exec(
+      "CREATE TABLE projection_projects(project_id,title,workspace_root); INSERT INTO projection_projects VALUES ('project-id','Billing','/private/repo')",
+    );
+    run("script", "task-delivery", 10, {
+      input: JSON.stringify({ project: "/private/repo" }),
+    });
+  });
+  const [result] = readRuns(path).runs;
+  assert.equal(result.project, "Billing");
+  assert.ok(!JSON.stringify(result).includes("/private/repo"));
+});
+
+test("paginates finished thread runs independently of live and scripted runs", (t) => {
+  const path = fixture(t);
+  seed(path, ({ db, run }) => {
+    for (let i = 0; i <= 100; i++) run(`script-${i}`, "task-delivery", 10);
+    db.exec(`
+      ALTER TABLE orchestration_v2_projection_threads ADD COLUMN project_id;
+      ALTER TABLE orchestration_v2_projection_threads ADD COLUMN deleted_at;
+      INSERT INTO orchestration_v2_projection_threads(thread_id,payload_json) VALUES('t','{}');
+      ALTER TABLE orchestration_v2_projection_runs ADD COLUMN ordinal;
+      ALTER TABLE orchestration_v2_projection_runs ADD COLUMN requested_at;
+      ALTER TABLE orchestration_v2_projection_runs ADD COLUMN completed_at;
+      ALTER TABLE orchestration_v2_projection_runs ADD COLUMN status;
+      CREATE TABLE orchestration_v2_projection_turn_items(thread_id,run_id,ordinal,type,status,payload_json);
+      CREATE TABLE orchestration_v2_projection_subagents(subagent_id,thread_id,run_id,child_thread_id,origin,status,started_at,completed_at,payload_json);
+      WITH RECURSIVE turns(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM turns WHERE i<200)
+      INSERT INTO orchestration_v2_projection_runs
+      SELECT 'r'||i,'t','{}',i,datetime('2026-01-01',i||' minutes'),datetime('2026-01-01',(i+1)||' minutes'),'completed' FROM turns;
+      INSERT INTO orchestration_v2_projection_turn_items VALUES
+        ('t','r0',1,'dynamic_tool','completed','{"toolName":"Skill","input":{"skill":"design-studio"}}'),
+        ('t','r1',2,'command_execution','completed','{"input":"cat /skills/pstack/SKILL.md","exitCode":0}');
+      INSERT INTO orchestration_v2_projection_subagents
+        SELECT 'agent:'||run_id,'t',run_id,null,'provider_native','completed',requested_at,completed_at,'{}'
+        FROM orchestration_v2_projection_runs WHERE ordinal>=2;
+      UPDATE orchestration_v2_projection_subagents SET status='running', completed_at=NULL WHERE run_id='r2';
+      UPDATE orchestration_v2_projection_runs SET status='failed' WHERE run_id='r2';
+      UPDATE orchestration_v2_projection_runs SET status='waiting', completed_at=NULL WHERE run_id='r3';
+      CREATE TABLE orchestration_v2_projection_messages(thread_id,run_id,role,payload_json);
+      INSERT INTO orchestration_v2_projection_messages VALUES
+        ('t','r199','user','{"text":"Please don’t use $task-delivery for this private brief"}'),
+        ('t','r198','user','{"text":"Never apply $task-delivery here"}'),
+        ('t','r197','user','{"text":"Use $task-delivery for this private brief"}'),
+        ('t','r197','user','{"text":"Actually, do not use $task-delivery"}'),
+        ('t','r196','user','{"text":"Use $task-delivery for this private brief"}'),
+        ('other','r195','user','{"text":"Use $task-delivery for this private brief"}');
+    `);
+  });
+  const cache = new Map();
+  const first = readRuns(path, cache);
+  assert.equal(first.hasMore, true);
+  assert.equal(first.runs.length, 202);
+  assert.deepEqual(
+    first.runs.slice(0, 2).map(({ id, status, end }) => [id, status, end]),
+    [
+      ["thread:r3", "waiting", null],
+      ["thread:r2", "running", null],
+    ],
+  );
+  assert.equal(
+    first.runs.filter(({ source }) => source === "workflow").length,
+    100,
+  );
+  assert.equal(first.runs.at(-1).id, "thread:r101");
+  for (const id of ["r199", "r198", "r197", "r195"])
+    assert.equal(
+      first.runs.find((run) => run.id === `thread:${id}`).source,
+      "delegation",
+    );
+  assert.equal(
+    first.runs.find(({ id }) => id === "thread:r196").workflow,
+    "task-delivery",
+  );
+  assert.doesNotMatch(JSON.stringify(first), /private brief/);
+  const { runs, hasMore } = readRuns(path, cache, 200);
+  assert.equal(hasMore, false);
+  assert.equal(runs.length, 300);
+  assert.equal(runs.at(-1).workflow, "design-studio");
+  assert.equal(runs.at(-1).confidence, "confirmed");
+  assert.equal(runs[0].source, "delegation");
+  assert.deepEqual(readRuns(path, cache, 200).runs, runs);
+});
+
 function seed(path, write) {
   const db = new DatabaseSync(path);
   try {
@@ -169,10 +255,13 @@ test("reads WAL routing, fallback checks, original turn models and safe review d
       JSON.stringify({ modelSelection: codex }),
     );
 
-    const [task] = readRuns(path);
+    const [task] = readRuns(path).runs;
     assert.deepEqual(
       { ...task, steps: undefined },
       {
+        source: "workflow",
+        confidence: "confirmed",
+        project: null,
         id: "task",
         workflow: "task-delivery",
         title: "Task Delivery",
@@ -257,7 +346,7 @@ test("reads design votes and rendered reviews when optional projections are unav
       "inspect-render-1-opus",
     );
   });
-  const [design] = readRuns(path);
+  const [design] = readRuns(path).runs;
   const [selection, astra, fable, opus, failedRender, runningRender] =
     design.steps;
   assert.equal(design.parent, null);
@@ -296,7 +385,7 @@ test("limits results after filtering scripted workflows and throws for a missing
       engine: "unrelated@10",
     });
   });
-  const runs = readRuns(path);
+  const runs = readRuns(path).runs;
   assert.equal(runs.length, 100);
   assert.equal(runs[0].id, "run-100");
   assert.equal(runs.at(-1).id, "run-1");

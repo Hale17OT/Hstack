@@ -114,4 +114,36 @@ export const samples = [
     ],
     "failed",
   ),
+  threadRun("skill", 11),
+  threadRun("delegation", 10),
 ];
+
+function threadRun(source, day) {
+  const skill = source === "skill";
+  const sample = run(
+    skill ? "task-delivery" : source,
+    skill ? "Task Delivery" : "Direct delegation",
+    day,
+    [
+      ["Parent", 0, 90, 1],
+      ["Implementation", 5, 45, 0, undefined, skill ? "completed" : "failed"],
+      ["Review", 50, 85, 2, undefined, skill ? "completed" : "interrupted"],
+    ],
+  );
+  return {
+    ...sample,
+    source,
+    project: "Billing",
+    threadId: "demo-Billing1",
+    confidence: skill ? "inferred" : "confirmed",
+    evidence: skill
+      ? "Skill request with recorded delegation."
+      : "Recorded child agents.",
+    end: sample.steps[0].end,
+    steps: sample.steps.map((s) => ({
+      ...s,
+      capacity: [],
+      parentId: s.id === "Parent" ? null : "Parent",
+    })),
+  };
+}

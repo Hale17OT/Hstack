@@ -17,7 +17,11 @@ export function at(events, count) {
         ? step
         : {
             id: step.id,
+            parentId: step.parentId,
+            continuationId: step.continuationId,
+            turn: step.turn,
             label: step.label,
+            assignment: step.assignment,
             kind: step.kind,
             start: step.start,
             model: step.model,
@@ -32,6 +36,12 @@ export function at(events, count) {
 // Connect each start to the latest completed frontier. Overlapping intervals
 // share a predecessor, then converge at the next sequential step.
 export function links(steps) {
+  if (steps.some((s) => s.parentId || s.turn)) {
+    const visible = new Set(steps.map((s) => s.id));
+    return steps
+      .filter((s) => visible.has(s.parentId ?? s.continuationId))
+      .map((s) => [s.parentId ?? s.continuationId, s.id]);
+  }
   const edges = [];
   let frontier = [];
   for (const step of steps) {
