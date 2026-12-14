@@ -26,11 +26,31 @@ npm start
 
 Open [Studio](http://127.0.0.1:4317/) or [explore sample runs](http://127.0.0.1:4317/?demo). Select a run to inspect its graph and agent steps. History opens the full recorded graph. Press Play to replay from the first event or drag the timeline to inspect a specific moment. The download icon exports the full timeline as offline HTML. Usage shows the latest saved routing snapshot. **Check current usage** runs the configured local Codex probes on demand.
 
-Studio reads the newest 100 scripted Hstack runs, all live thread runs and the newest 100 finished thread runs in `~/.t3/userdata/statev2.sqlite`. Thread runs include interactive skill activity and direct agent delegations. Live runs appear first, including turns whose child agents are still active. Expand History to load 100 more finished thread runs at a time. In **Overview** or **History**, choose a source, search a project or thread ID, or group results by project or thread. Open a thread run to see the evidence for its classification. **Open in T3** requires T3 desktop and the matching `environment-id` file beside the database.
+Studio reads the newest 100 scripted Hstack runs plus older active or paused workflows, all live thread runs and the newest 100 finished thread runs in `~/.t3/userdata/statev2.sqlite`. Thread runs include interactive skill activity and direct agent delegations. Live runs appear first, including turns whose child agents are still active. Expand History to load 100 more finished thread runs at a time. In **Overview** or **History**, choose a source, search a project or thread ID, or group results by project or thread. Open a thread run to see the evidence for its classification. **Open in T3** requires T3 desktop and the matching `environment-id` file beside the database.
 
 Set `T3CODE_HOME` for a custom T3 home, `HSTACK_DB` for another T3 database or `PORT` for a different loopback port. Use the numeric loopback URL printed at startup. The sample page works without T3.
 
 Replay uses retained timestamps. Thread graphs group explicitly linked turns before pagination. Gray edges show delegation and blue edges show a return from a child or a resumed turn. Separate user requests stay separate even in the same thread. Scripted workflow connections infer ordering from timing. Missing results stay unknown. Local project names and environment, thread, run, step and provider identifiers are visible. Use Studio on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
+
+### Run a workflow
+
+Use a trusted local T3 installation with Workflows enabled. Follow **Set up** below first. For an existing Hstack installation, add `workflows/studio-designer.ts` and `workflows/shared/execution.ts` at the same relative paths under the T3 home. Keep the shared routing files current. Restart T3 if its workflow catalog has not refreshed.
+
+In PowerShell, from `studio`, set the actual supervising provider ID from T3. Replace the example with your own. The router reserves this GPT account and its aliases. Studio checks that the ID is enabled at startup. It cannot identify the supervisor for you.
+
+```powershell
+$env:HSTACK_PARENT = "codex_3"
+npm run execute
+```
+
+Use a free port or stop the earlier viewer first. `HSTACK_DB` overrides are refused in execution mode. The viewer and CLI share `T3CODE_HOME`. Keep this server on a trusted machine. Other local programs can submit commands while it is enabled. Close it when done.
+
+- **Run workflow** starts one of the three installed delivery or design scripts. Design Studio also requires a tool, authorized destination and writer. **Run** in Designer sends the current graph, including unsaved edits, to the separate interpreter. An illustrative template runs its own graph, with different behavior from the registered script.
+- Select a project and enter the task. Review the root, supervisor and any imported instructions before **Start run**. Agents may edit files and consume provider quota. Keep secrets out of inputs. T3 retains them and the local CLI receives them as arguments. Studio does not enable Fable.
+- For a no-agent example, connect Start to Approval, route approve and reject to separate End steps, and enter "Review the release checklist". On the live Canvas, open **Manage** to answer or cancel. Check the project for partial edits before retrying a paused step. Cancellation leaves completed work intact. Stopped and completed runs are terminal.
+- After a lost response, reopen the launch dialog in the same tab and choose **Find earlier run**. Retry only with identical inputs. If you closed the tab, lost browser storage or switched environments, check T3 history before starting again.
+
+Designer supports the template models and automatically routed GPT accounts. Use **auto** with medium or high effort. Decisions and approvals ask a person. Parallel legs must be independent chains of planning agents converging on one join. Review corrections return to an earlier sequential agent. Long inputs can exceed the CLI limit even when a draft fits browser storage. See [architecture](docs/architecture.md) for limits and test setup.
 
 ### Explore an execution
 
@@ -50,7 +70,7 @@ Use the latest main branch. Earlier commits reconstruct the development sequence
 1. Configure T3 Code with workflows and delegation enabled. The scripts target Codex (Astra 6.3 and Sol 6.2), Claude (Opus 5.5) and Gemini (Neon). Check your model catalog and provider IDs against [the router](workflows/shared/delivery-routing.ts). Availability depends on your accounts.
 2. Install Node.js 22.18 or later, Python 3.10 or later and the Codex CLI. The Python launchers also need the T3 CLI. For canvas work, connect Penpot MCP or Figma Console with its Desktop Bridge.
 3. Copy all three directories inside `skills/` into `~/.agents/skills/`. Copy the contents of `workflows/`, including `shared/`, into `~/.t3/workflows/`. Back up conflicting files first. Keep these relative paths because the skills share launchers and routing code.
-4. Check that T3 lists all three workflows. [hale-delivery.ts](workflows/hale-delivery.ts) registers both delivery workflows. [design-studio.ts](workflows/design-studio.ts) registers the third.
+4. Check that T3 lists the four workflows. [hale-delivery.ts](workflows/hale-delivery.ts) registers both delivery workflows. [design-studio.ts](workflows/design-studio.ts) registers the third. [studio-designer.ts](workflows/studio-designer.ts) runs Designer snapshots.
 
 ## Use a skill
 

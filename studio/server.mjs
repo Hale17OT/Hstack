@@ -4,9 +4,11 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, extname, dirname } from "node:path";
 import { readRuns } from "./source.mjs";
+import { controller, executionRequest } from "./execution.mjs";
 import { isLive, threadHistoryPageSize } from "./threads.mjs";
 import {
   readCodexAccounts,
+  readT3Settings,
   snapshot,
 } from "../workflows/shared/codex-routing.ts";
 
@@ -18,6 +20,27 @@ const db =
     "statev2.sqlite",
   );
 const streams = new Map();
+const execute = process.argv.includes("--execute");
+const parent = process.env.HSTACK_PARENT;
+if (
+  execute &&
+  (process.env.HSTACK_DB || !/^[\w][\w.-]{0,127}$/.test(parent ?? ""))
+) {
+  throw new Error(
+    "Set HSTACK_PARENT to the supervising provider ID and unset HSTACK_DB before enabling execution.",
+  );
+}
+const control = controller({ db, parent: execute ? parent : null });
+if (execute) {
+  const settings = await readT3Settings();
+  if (
+    !settings.workflowsEnabled ||
+    !settings.providerInstances?.[parent]?.enabled
+  )
+    throw new Error(
+      "Enable T3 Workflows and choose an enabled HSTACK_PARENT provider instance.",
+    );
+}
 const skillCache = new Map();
 const environment = await readFile(join(dirname(db), "environment-id"), "utf8")
   .then((value) => value.trim())
@@ -95,12 +118,13 @@ const server = createServer(async (req, res) => {
   if (
     req.headers.host !== host ||
     (req.headers.origin && req.headers.origin !== "http://" + host) ||
-    req.method !== "GET"
+    (req.method !== "GET" && req.url !== "/execution")
   ) {
     res.writeHead(403).end();
     return;
   }
   const path = req.url.split("?")[0];
+  if (path === "/execution") return executionRequest(req, res, control, host);
   if (path === "/events") {
     const value = new URLSearchParams(req.url.slice(path.length)).get("limit");
     const limit = value === null ? threadHistoryPageSize : Number(value);

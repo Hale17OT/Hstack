@@ -11,6 +11,7 @@ const titles = {
   "task-delivery": "Task Delivery",
   "project-delivery": "Project Delivery",
   "design-studio": "Design Studio",
+  "studio-designer": "Designer workflow",
 };
 
 // Design Studio v4 routes these actors directly instead of writing route plans.
@@ -327,7 +328,8 @@ export function readRuns(path, skillCache, limit = threadHistoryPageSize) {
     const runs = db
       .prepare(
         `
-      SELECT run_id, workflow, version, status, started_at, ended_at,
+      SELECT * FROM (SELECT run_id, workflow, version, status, started_at, ended_at,
+        row_number() OVER (ORDER BY started_at DESC, run_id DESC) AS recency,
         ${
           hasProjects
             ? `CASE WHEN json_valid(input_json) THEN (
@@ -341,10 +343,10 @@ export function readRuns(path, skillCache, limit = threadHistoryPageSize) {
         CASE WHEN json_valid(input_json)
           THEN json_extract(input_json, '$.parentProviderInstanceId') END AS parent
       FROM workflow_runs
-      WHERE workflow IN ('task-delivery', 'project-delivery', 'design-studio')
-        AND engine_tag = workflow || '@' || version
+      WHERE workflow IN ('task-delivery', 'project-delivery', 'design-studio', 'studio-designer')
+        AND engine_tag = workflow || '@' || version)
+      WHERE recency <= 100 OR status IN ('running','waiting','paused')
       ORDER BY started_at DESC, run_id DESC
-      LIMIT 100
     `,
       )
       .all();

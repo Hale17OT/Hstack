@@ -1,0 +1,161 @@
+.execution-trigger {
+  white-space: nowrap;
+}
+.execution-bar .bar-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.execution-bar > select {
+  min-width: 0;
+}
+.execution-sheet {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: white;
+  color: inherit;
+  box-shadow: 0 20px 70px #1b23323d;
+}
+.execution-sheet::backdrop {
+  background: #17203372;
+}
+.execution-sheet-inner {
+  padding: 20px;
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.execution-sheet :is(h2, h3, p, dl, dd) {
+  margin: 0;
+}
+.execution-sheet :is(p, dd) {
+  line-height: 1.5;
+}
+.execution-heading,
+.execution-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.execution-heading {
+  justify-content: space-between;
+}
+.execution-actions {
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.execution-sheet button:not(.primary, .execution-danger) {
+  border: 1px solid var(--line);
+}
+.execution-sheet .execution-danger {
+  background: #a62b33;
+  color: white;
+}
+.execution-sheet .execution-danger:hover {
+  background: #88212a;
+}
+.execution-form,
+.execution-form label,
+.execution-question fieldset,
+.execution-summary,
+.execution-assignments,
+.execution-manage-tools:not([hidden]) {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.execution-form label {
+  gap: 5px;
+  font-weight: 600;
+}
+.execution-form :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 7px;
+  padding: 9px 11px;
+  font: inherit;
+  font-weight: 400;
+  color: inherit;
+}
+.execution-form select {
+  text-overflow: ellipsis;
+}
+.execution-form textarea {
+  resize: vertical;
+}
+.execution-question fieldset,
+.execution-impact {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+.execution-question legend {
+  max-width: 100%;
+  padding: 0 4px;
+  font-weight: 650;
+}
+.execution-question button {
+  justify-self: end;
+}
+.execution-summary dt,
+.execution-run-label {
+  color: var(--mute);
+}
+.execution-summary dd {
+  white-space: pre-wrap;
+}
+.execution-impact,
+.execution-pending {
+  background: #eef1ff;
+}
+.execution-pending {
+  flex-shrink: 0;
+  padding: 8px 16px;
+}
+.execution-sheet [role="alert"] {
+  color: #a62b33;
+}
+
+@media (max-width: 900px) {
+  .execution-bar .execution-trigger,
+  .execution-sheet button {
+    min-height: 44px;
+  }
+  .wd-tools:has(.wd-run) {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .wd-tools:has(.wd-run) :is(input[aria-label], small) {
+    grid-column: span 5;
+  }
+  .wd-tools:has(.wd-run) button {
+    grid-column: span 2;
+    padding-inline: 3px;
+  }
+}
+@media (max-width: 550px) {
+  .execution-sheet {
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    max-height: calc(100dvh - 12px);
+    margin: 0;
+    border-radius: 14px 14px 0 0;
+  }
+  .execution-sheet-inner {
+    padding: 16px 16px max(16px, env(safe-area-inset-bottom));
+  }
+  .execution-form :is(input, select, textarea) {
+    font-size: 16px;
+  }
+  .wd-tools:has(.wd-run) button svg {
+    display: none;
+  }
+}

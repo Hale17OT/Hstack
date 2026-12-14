@@ -17,6 +17,7 @@ import {
   PanelRight,
   Radio,
   Download,
+  Settings2,
 } from "lucide-react";
 import "@fontsource-variable/inter/index.css";
 import "@xyflow/react/dist/style.css";
@@ -25,6 +26,13 @@ import { exportRun } from "./export";
 import { samples } from "./samples";
 import { milestones, at, title, replayPosition } from "./timeline";
 import { Mark, modelName } from "./ui";
+import {
+  LaunchDialog,
+  ManageDialog,
+  launchReceipt,
+  clearLaunchReceipt,
+  manageable,
+} from "./Execution.jsx";
 const Graph = lazy(() => import("./Graph"));
 const Designer = lazy(() => import("./Designer.jsx"));
 const Insights = lazy(() => import("./Insights.jsx"));
@@ -692,8 +700,14 @@ function App() {
     [tab, setTab] = useState(currentTab),
     [anchor, setAnchor] = useState(null);
   const [visited, setVisited] = useState(tab === "Designer");
+  const [launch, setLaunch] = useState(null);
+  const [pendingRun, setPendingRun] = useState(() =>
+    demo ? null : (launchReceipt()?.runId ?? null),
+  );
+  const [manageId, setManageId] = useState(null);
   function showTab(name) {
     if (name === "Designer") setVisited(true);
+    if (name !== "Canvas") setManageId(null);
     setTab(name);
   }
   useEffect(() => {
@@ -727,7 +741,8 @@ function App() {
     stream.onerror = () => setStatus("Disconnected · Reconnecting…");
     return () => stream.close();
   }, [demo, limit]);
-  const run = data.find((r) => r.id === id) || data[0];
+  const run =
+    data.find((r) => r.id === id) || (!pendingRun && !launch ? data[0] : null);
   const events = tab === "Canvas" && run ? milestones(run) : [];
   // A reconnect can insert earlier milestones. Keep a paused event anchored.
   const cursor = replayPosition(events, anchor, run?.id);
@@ -741,6 +756,9 @@ function App() {
   }
   const count = cursor ?? events.length;
   const isReplay = tab === "Canvas" && cursor !== null;
+  const connected = status === "Connected";
+  const manageActive = !demo && tab === "Canvas" && run?.source === "workflow";
+  const controlsLive = manageActive && connected && !isReplay;
   const steps = isReplay ? at(events, count) : (run?.steps ?? []);
   const replayParent =
     run?.threadId && !run.turnCount && steps.find((s) => !s.parentId);
@@ -755,11 +773,24 @@ function App() {
     }
   }, [run, id]);
   function open(id) {
+    setManageId(null);
     setId(id);
     setInitialPane(tab === "History" ? "Graph" : "Steps");
     seek(null);
     go("Canvas");
   }
+  useEffect(() => {
+    if (!pendingRun || !data.some((r) => r.id === pendingRun)) return;
+    clearLaunchReceipt(pendingRun);
+    setPendingRun(null);
+    setId(pendingRun);
+    setInitialPane("Graph");
+    setAnchor(null);
+    go("Canvas");
+  }, [data, pendingRun, tab]);
+
+  const launchDisabled = !!pendingRun;
+  const launchUnavailable = "Waiting for the new run to appear.";
   return (
     <main>
       <header>
@@ -787,13 +818,18 @@ function App() {
       {visited && (
         <div className="designer-host" hidden={tab !== "Designer"}>
           <Suspense fallback={<p>Opening Designer…</p>}>
-            <Designer visible={tab === "Designer"} />
+            <Designer
+              visible={tab === "Designer"}
+              onRun={demo ? undefined : (draft) => setLaunch({ draft })}
+              runDisabled={launchDisabled}
+              runUnavailable={launchUnavailable}
+            />
           </Suspense>
         </div>
       )}
       {tab !== "Designer" && (
         <>
-          <div className="bar">
+          <div className={demo ? "bar" : "bar execution-bar"}>
             <div className="source" aria-live="polite">
               {demo
                 ? "Sample data"
@@ -818,17 +854,51 @@ function App() {
                     </option>
                   ))}
                 </select>
-                <div className="bar-actions">
-                  <button
-                    aria-label="Export full run as HTML"
-                    title="Export full run as HTML"
-                    onClick={() => exportRun(run)}
-                  >
-                    <Download size={15} />
-                  </button>
-                  <RunStatus status={runStatus} steps={steps} />
-                </div>
               </>
+            )}
+            {(run || !demo) && (
+              <div className="bar-actions">
+                {!demo && (
+                  <button
+                    type="button"
+                    className="execution-trigger"
+                    disabled={launchDisabled}
+                    title={launchDisabled ? launchUnavailable : undefined}
+                    onClick={() => setLaunch({})}
+                  >
+                    <Play size={15} />
+                    Run workflow
+                  </button>
+                )}
+                {manageActive && manageable(run.status) && (
+                  <button
+                    type="button"
+                    className="execution-trigger"
+                    disabled={!controlsLive}
+                    title={
+                      controlsLive
+                        ? undefined
+                        : "Connect to T3 and return to Latest to manage this run."
+                    }
+                    onClick={() => setManageId(run.id)}
+                  >
+                    <Settings2 size={15} />
+                    Manage
+                  </button>
+                )}
+                {run && (
+                  <>
+                    <button
+                      aria-label="Export full run as HTML"
+                      title="Export full run as HTML"
+                      onClick={() => exportRun(run)}
+                    >
+                      <Download size={15} />
+                    </button>
+                    <RunStatus status={runStatus} steps={steps} />
+                  </>
+                )}
+              </div>
             )}
           </div>
           {!demo && status !== "Connected" && (
@@ -850,7 +920,7 @@ function App() {
               loading={limit !== history.limit}
               loadOlder={() => setLimit(limit + 100)}
             />
-          ) : !run ? (
+          ) : !run && !pendingRun ? (
             <section className="empty">
               <Workflow size={40} />
               <h1>No Hstack runs yet</h1>
@@ -862,7 +932,7 @@ function App() {
                 Explore sample runs <ChevronRight size={16} />
               </a>
             </section>
-          ) : (
+          ) : run ? (
             <>
               <h1 className="sr-only">
                 Execution canvas for {run.title || run.id}
@@ -878,8 +948,39 @@ function App() {
                 count={count}
               />
             </>
-          )}
+          ) : null}
         </>
+      )}
+      {pendingRun && (
+        <div className="execution-pending" role="status">
+          Run accepted. Waiting for it to appear on the Canvas.
+          <button
+            onClick={() => {
+              clearLaunchReceipt(pendingRun);
+              setPendingRun(null);
+            }}
+          >
+            Dismiss · Keep running
+          </button>
+        </div>
+      )}
+      {launch && (
+        <LaunchDialog
+          connected={connected}
+          draft={launch.draft}
+          onClose={() => setLaunch(null)}
+          onStarted={(runId) => {
+            setPendingRun(runId);
+            setLaunch(null);
+          }}
+        />
+      )}
+      {manageId && manageActive && run.id === manageId && (
+        <ManageDialog
+          run={run}
+          live={controlsLive}
+          onClose={() => setManageId(null)}
+        />
       )}
     </main>
   );

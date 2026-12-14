@@ -31,6 +31,22 @@ test("group scripted runs by a known project without disclosing workspace paths"
   assert.ok(!JSON.stringify(result).includes("/private/repo"));
 });
 
+test("old paused Designer runs remain manageable without exposing their draft", (t) => {
+  const path = fixture(t);
+  seed(path, ({ db, run }) => {
+    run("old", "studio-designer", 1, {
+      started: "2026-01-01T00:00:00Z",
+      input: JSON.stringify({ draft: privateText }),
+    });
+    db.exec("UPDATE workflow_runs SET status='paused', ended_at=NULL");
+    for (let i = 0; i < 101; i++) run("recent-" + i, "task-delivery", 10);
+  });
+  const { runs } = readRuns(path);
+  assert.equal(runs.length, 101);
+  assert.equal(runs.at(-1).title, "Designer workflow");
+  assert.ok(!JSON.stringify(runs).includes(privateText));
+});
+
 test("paginates finished thread runs independently of live and scripted runs", (t) => {
   const path = fixture(t);
   seed(path, ({ db, run }) => {

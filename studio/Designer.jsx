@@ -235,7 +235,12 @@ function Inspector({ draft, node, select, edit, remove, connect, disconnect }) {
   );
 }
 
-export default function Designer({ visible }) {
+export default function Designer({
+  visible,
+  onRun,
+  runDisabled,
+  runUnavailable,
+}) {
   const [draft, setDraft] = useState(blank),
     [selected, setSelected] = useState("start");
   const [pane, setPane] = useState("Graph"),
@@ -384,6 +389,18 @@ export default function Designer({ visible }) {
           <Save size={16} />
           Save
         </button>
+        {onRun && (
+          <button
+            type="button"
+            className="execution-trigger wd-run"
+            disabled={runDisabled}
+            title={runDisabled ? runUnavailable : undefined}
+            onClick={() => onRun(draft)}
+          >
+            <Play size={16} />
+            Run…
+          </button>
+        )}
       </div>
       {error && <div role="alert">{error}</div>}
       <div className="wd-switch">
@@ -525,7 +542,9 @@ export default function Designer({ visible }) {
           {draft.nodes.length} {draft.nodes.length === 1 ? "step" : "steps"} ·{" "}
           {draft.edges.length} {draft.edges.length === 1 ? "link" : "links"}
         </span>
-        <span>Design only · Browser storage</span>
+        <span>
+          {onRun ? "Draft stored in browser" : "Design only · Browser storage"}
+        </span>
         <button
           onClick={() => setPane(pane === "Checks" ? "Inspect" : "Checks")}
           className={issues.length ? "wd-warn" : ""}
