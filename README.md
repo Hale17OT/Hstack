@@ -1,12 +1,15 @@
 # Hstack
 
-Three interactive skills and their scripted [T3 Code](https://t3.codes/) workflows for implementing changes, delivering projects and designing editable interfaces.
+Four interactive skills and companion scripted [T3 Code](https://t3.codes/) workflows for implementing changes, delivering projects, designing editable interfaces and producing visual assets.
 
 | Skill | When to use it | What it checks |
 | --- | --- | --- |
 | [Task Delivery](skills/task-delivery/SKILL.md) v10 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
 | [Project Delivery](skills/project-delivery/SKILL.md) v11 | A project spanning multiple features | A working slice before expansion and a second review after integration |
-| [Design Studio](skills/design-studio/SKILL.md) v4 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
+| [Design Studio](skills/design-studio/SKILL.md) v5 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
+| [Creative Studio](skills/creative-studio/SKILL.md) v1 | Concept art, storyboards and 3D environments | User selection, composition, asset provenance and production handoff |
+
+Both interactive Studios use [shared rules](skills/studio-core/rules.md) and a persistent per-deliverable budget. Creative Studio is interactive only. The scripted Design Studio workflow retains its own controls.
 
 ## Hstack Studio
 
@@ -69,7 +72,7 @@ Use the latest main branch. Earlier commits reconstruct the development sequence
 
 1. Configure T3 Code with workflows and delegation enabled. The scripts target Codex (Astra 6.3 and Sol 6.2), Claude (Opus 5.5) and Gemini (Neon). Check your model catalog and provider IDs against [the router](workflows/shared/delivery-routing.ts). Availability depends on your accounts.
 2. Install Node.js 22.18 or later, Python 3.10 or later and the Codex CLI. The Python launchers also need the T3 CLI. For canvas work, connect Penpot MCP or Figma Console with its Desktop Bridge.
-3. Copy all three directories inside `skills/` into `~/.agents/skills/`. Copy the contents of `workflows/`, including `shared/`, into `~/.t3/workflows/`. Back up conflicting files first. Keep these relative paths because the skills share launchers and routing code.
+3. Copy all directories (including the shared studio-core folder) inside `skills/` into `~/.agents/skills/`. Copy the contents of `workflows/`, including `shared/`, into `~/.t3/workflows/`. Back up conflicting files first. Keep these relative paths because the skills share launchers and routing code.
 4. Check that T3 lists the four workflows. [hale-delivery.ts](workflows/hale-delivery.ts) registers both delivery workflows. [design-studio.ts](workflows/design-studio.ts) registers the third. [studio-designer.ts](workflows/studio-designer.ts) runs Designer snapshots.
 
 ## Use a skill
@@ -77,6 +80,7 @@ Use the latest main branch. Earlier commits reconstruct the development sequence
 ```text
 $task-delivery Fix the mobile checkout form and verify error recovery.
 $project-delivery Build an appointment scheduler, starting with one complete booking.
+$creative-studio Explore three cave compositions for desktop and portrait. Stop for my choice.
 $design-studio Redesign the selected Penpot dashboard on a separate editable board.
 ```
 
@@ -86,7 +90,7 @@ For scripted runs, follow the [delivery launch guide](skills/task-delivery/refer
 
 The router reads local T3 settings and probes configured Codex providers for capacity. A GPT supervisor reserves its account across sign-ins. Design Studio needs a separate eligible GPT account when GPT supervises. An unknown supervisor prevents GPT delegation.
 
-All three skills and workflows use the same Codex ranking. The account with the most remaining capacity in its tightest active window wins. Exhaustion in either window removes an account. Missing or expired windows show as `null`. Accounts with no active readings rank last. Ties favor the least recently used account in the run, then rotate by run ID.
+The three scripted skills and their workflows use the same Codex ranking. The account with the most remaining capacity in its tightest active window wins. Exhaustion in either window removes an account. Missing or expired windows show as `null`. Accounts with no active readings rank last. Ties favor the least recently used account in the run, then rotate by run ID.
 
 For an interactive check, run `node ~/.agents/skills/task-delivery/scripts/accounts.mjs PARENT MODEL EFFORT RUN_ID [RECENT_ID ...]` with previous selections in chronological order. The first `eligible` ID is the recommended delegate. The `capacity` list shows `fiveHourRemaining` and `weeklyRemaining` as percentages, including exhausted providers. Delivery route steps record the same readings and Design Studio records the selected account's readings. No email addresses are included.
 

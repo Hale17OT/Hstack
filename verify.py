@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parent
@@ -16,3 +17,4 @@ with tempfile.TemporaryDirectory() as directory:
     for skill, script in [("task-delivery", "test-delivery.mjs"),
                           ("design-studio", "test-studio.mjs")]:
         subprocess.run(["node", skills / skill / "scripts" / script], env=env, check=True)
+    subprocess.run([sys.executable, root / "tests/studio_budget.py", skills / "studio-core/budget.py"], check=True)

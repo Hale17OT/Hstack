@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hale's Creative Studio"
+  short_description: "Direct concept art, 3D scenes and visual assets"
+  default_prompt: "Use $creative-studio to explore original art directions and pause for my selection."
