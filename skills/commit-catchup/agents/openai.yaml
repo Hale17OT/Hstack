@@ -1,0 +1,4 @@
+interface:
+  display_name: "Commit Catchup"
+  short_description: "Reconstruct and verify a backlog of Git commits"
+  default_prompt: "Use $commit-catchup to split my pending changes into chronological local commits and verify each one."

@@ -1,6 +1,6 @@
 # Hstack
 
-Four interactive skills and companion scripted [T3 Code](https://t3.codes/) workflows for implementing changes, delivering projects, designing editable interfaces and producing visual assets.
+Five interactive skills and companion scripted [T3 Code](https://t3.codes/) workflows for implementation, delivery, design, visual production and Git history reconstruction.
 
 | Skill | When to use it | What it checks |
 | --- | --- | --- |
@@ -8,6 +8,9 @@ Four interactive skills and companion scripted [T3 Code](https://t3.codes/) work
 | [Project Delivery](skills/project-delivery/SKILL.md) v11 | A project spanning multiple features | A working slice before expansion and a second review after integration |
 | [Design Studio](skills/design-studio/SKILL.md) v5 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
 | [Creative Studio](skills/creative-studio/SKILL.md) v1 | Concept art, storyboards and 3D environments | User selection, composition, asset provenance and production handoff |
+| [Commit Catchup](skills/commit-catchup/SKILL.md) | Split accumulated edits into chronological local commits | Intermediate dependencies, both timestamps, planned paths and final tree |
+
+Use `$commit-catchup preview` for a read-only plan or `$commit-catchup` for local commits. Include an explicit destination such as `push to origin/dev only` to publish. This interactive skill includes a Python audit helper.
 
 Both interactive Studios use [shared rules](skills/studio-core/rules.md) and a persistent per-deliverable budget. Creative Studio is interactive only. The scripted Design Studio workflow retains its own controls.
 
