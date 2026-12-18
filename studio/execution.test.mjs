@@ -105,7 +105,9 @@ test("launch routes use fixed CLI arguments, allowlisted payloads and a reusable
     destination: "Page 2",
     tool: "figma",
     writer: "astra",
+    targetScore: 9,
   });
+  assert.equal(JSON.parse(calls.at(-1)[5]).targetScore, 9);
   assert.equal(JSON.parse(calls.at(-1)[5]).destination, "Page 2");
   await control({
     ...start,

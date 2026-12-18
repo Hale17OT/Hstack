@@ -323,6 +323,19 @@ test("reads WAL routing, fallback checks, original turn models and safe review d
   });
 });
 
+test("reports a Neon vote below the requested minimum", (t) => {
+  const path = fixture(t);
+  seed(path, ({ run, step }) => {
+    run("panel", "design-studio", 6, { input: '{"targetScore":9}' });
+    step("panel", "vote-neon-r1", {
+      approve: true, score: 8, revision: "r1", changes: "",
+    });
+  });
+  const [vote] = readRuns(path).runs[0].steps;
+  assert.equal(vote.model, "gemini-4-neon");
+  assert.equal(vote.summary, "Below target r1 (8/10)");
+});
+
 test("reads design votes and rendered reviews when optional projections are unavailable", (t) => {
   const path = fixture(t);
   seed(path, ({ db, run, step }) => {

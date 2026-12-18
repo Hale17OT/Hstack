@@ -194,6 +194,10 @@ function LaunchReview({ payload, project, provider }) {
               <dt>Writer</dt>
               <dd>{writers[writer]}</dd>
             </div>
+            <div>
+              <dt>Minimum per reviewer</dt>
+              <dd>{payload.targetScore ? payload.targetScore + "/10" : "Unanimous approval only"}</dd>
+            </div>
           </>
         )}
         <div>
@@ -246,6 +250,7 @@ export function LaunchDialog({ draft, connected, onClose, onStarted }) {
     tool: "",
     destination: "",
     writer: "",
+    targetScore: "",
   });
   const [review, setReview] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -324,6 +329,7 @@ export function LaunchDialog({ draft, connected, onClose, onStarted }) {
           tool: fields.tool,
           destination: fields.destination.trim(),
           writer: fields.writer,
+          ...(fields.targetScore && { targetScore: Number(fields.targetScore) }),
         }),
       },
     });
@@ -517,6 +523,19 @@ export function LaunchDialog({ draft, connected, onClose, onStarted }) {
                   onChange={edit}
                   options={writers}
                 />
+                <label>
+                  Minimum per reviewer (optional)
+                  <input
+                    name="targetScore"
+                    type="number"
+                    min="1"
+                    max="10"
+                    step="any"
+                    placeholder="1 to 10"
+                    value={fields.targetScore}
+                    onChange={edit}
+                  />
+                </label>
               </>
             )}
             {!provider && (

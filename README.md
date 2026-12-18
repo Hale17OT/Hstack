@@ -6,7 +6,7 @@ Five interactive skills and companion scripted [T3 Code](https://t3.codes/) work
 | --- | --- | --- |
 | [Task Delivery](skills/task-delivery/SKILL.md) v10 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
 | [Project Delivery](skills/project-delivery/SKILL.md) v11 | A project spanning multiple features | A working slice before expansion and a second review after integration |
-| [Design Studio](skills/design-studio/SKILL.md) v5 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
+| [Design Studio](skills/design-studio/SKILL.md) v6 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
 | [Creative Studio](skills/creative-studio/SKILL.md) v1 | Concept art, storyboards and 3D environments | User selection, composition, asset provenance and production handoff |
 | [Commit Catchup](skills/commit-catchup/SKILL.md) | Split accumulated edits into chronological local commits | Intermediate dependencies, both timestamps, planned paths and final tree |
 
@@ -84,7 +84,7 @@ Use the latest main branch. Earlier commits reconstruct the development sequence
 $task-delivery Fix the mobile checkout form and verify error recovery.
 $project-delivery Build an appointment scheduler, starting with one complete booking.
 $creative-studio Explore three cave compositions for desktop and portrait. Stop for my choice.
-$design-studio Redesign the selected Penpot dashboard on a separate editable board.
+$design-studio 9 Redesign the selected Penpot dashboard on a separate editable board.
 ```
 
 For scripted runs, follow the [delivery launch guide](skills/task-delivery/references/start.md) or [Design Studio launch guide](skills/design-studio/references/launch.md). Use one launch method per request.
@@ -97,7 +97,7 @@ The three scripted skills and their workflows use the same Codex ranking. The ac
 
 For an interactive check, run `node ~/.agents/skills/task-delivery/scripts/accounts.mjs PARENT MODEL EFFORT RUN_ID [RECENT_ID ...]` with previous selections in chronological order. The first `eligible` ID is the recommended delegate. The `capacity` list shows `fiveHourRemaining` and `weeklyRemaining` as percentages, including exhausted providers. Delivery route steps record the same readings and Design Studio records the selected account's readings. No email addresses are included.
 
-Design Studio pairs Astra High with Opus High by default. All three workflows require explicit per-run authorization and available paid credits for Fable 5.2 (`allowFable: true`). Other models can still consume quota or incur charges. Keep settings, credentials and run evidence outside this repository.
+Design Studio v6 requires Astra High, Opus High and Neon High to approve the same specification within three rounds. An optional leading score (1-10) or scripted `targetScore` is a minimum for each vote. One writer edits, then a different model inspects rendered output. All three workflows require explicit per-run authorization and available paid credits for Fable 5.2 (`allowFable: true`). Other models can still consume quota or incur charges. Keep settings, credentials and run evidence outside this repository.
 
 ## Verify locally
 

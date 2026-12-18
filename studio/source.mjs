@@ -16,6 +16,7 @@ const titles = {
 
 // Design Studio v4 routes these actors directly instead of writing route plans.
 const designModels = {
+  neon: { model: "gemini-4-neon", instanceId: "antigravity" },
   astra: { model: "gpt-6.3-astra" },
   opus: { model: "claude-opus-5-5", instanceId: "claudeAgent" },
   fable: { model: "claude-fable-5-2", instanceId: "claudeAgent" },
@@ -75,7 +76,7 @@ function modelOf(selection) {
   };
 }
 
-function decisionSummary(row, result) {
+function decisionSummary(row, result, run) {
   if (row.name.endsWith("-check-account") && typeof result === "boolean") {
     return result
       ? "Account eligible to continue"
@@ -106,9 +107,15 @@ function decisionSummary(row, result) {
     if (typeof result.blocker === "string" && result.blocker.trim())
       return "Vote blocked";
     if (typeof result.changes !== "string") return null;
-    const revision = /^r\d{1,6}$/.test(result.revision)
+    let revision = /^r\d{1,6}$/.test(result.revision)
       ? ` ${result.revision}`
       : "";
+    if (run.workflow === "design-studio" && run.version === 6) {
+      if (!Number.isFinite(result.score) || result.score < 1 || result.score > 10)
+        return "Invalid score";
+      revision += ` (${result.score}/10)`;
+      if (result.score < run.targetScore) return `Below target${revision}`;
+    }
     return result.approve && !result.changes.trim()
       ? `Approved${revision}`
       : `Changes requested${revision}`;
@@ -163,10 +170,10 @@ function readSteps(rows, run) {
       : results.get(`${name}-codex-account`);
     const actor =
       (name.endsWith("-opus") ? "opus" : undefined) ??
-      /^(?:vote|pitch)-(astra|opus|fable)(?:-|$)/.exec(name)?.[1] ??
+      /^(?:vote|pitch)-(astra|opus|fable|neon)(?:-|$)/.exec(name)?.[1] ??
       (selectedAccount ? "astra" : null);
     const design =
-      run.workflow === "design-studio" && run.version === 4 && actor
+      run.workflow === "design-studio" && [4, 6].includes(run.version) && actor
         ? {
             ...designModels[actor],
             instanceId:
@@ -238,7 +245,7 @@ function readSteps(rows, run) {
       model,
       effort: fromRun.effort ?? plannedEffort ?? threadEffort,
       account,
-      summary: decisionSummary(row, result),
+      summary: decisionSummary(row, result, run),
       capacity,
     };
   });
@@ -341,7 +348,9 @@ export function readRuns(path, skillCache, limit = threadHistoryPageSize) {
             : "NULL"
         } AS project,
         CASE WHEN json_valid(input_json)
-          THEN json_extract(input_json, '$.parentProviderInstanceId') END AS parent
+          THEN json_extract(input_json, '$.parentProviderInstanceId') END AS parent,
+        CASE WHEN json_valid(input_json)
+          THEN json_extract(input_json, '$.targetScore') END AS targetScore
       FROM workflow_runs
       WHERE workflow IN ('task-delivery', 'project-delivery', 'design-studio', 'studio-designer')
         AND engine_tag = workflow || '@' || version)

@@ -126,6 +126,13 @@ async function launchInput(body, parent, db) {
         validText(destination, 2000),
       "Choose a design tool and writer and enter the exact destination.",
     );
+    if (body.targetScore !== undefined) {
+      requireField(
+        Number.isFinite(body.targetScore) && body.targetScore >= 1 && body.targetScore <= 10,
+        "Enter a minimum score from 1 to 10.",
+      );
+      input.targetScore = body.targetScore;
+    }
     Object.assign(input, { tool, destination, writer });
   }
   if (workflow === "studio-designer") {
