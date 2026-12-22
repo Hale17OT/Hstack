@@ -1,5 +1,5 @@
 import { codexRouter } from "./shared/codex-routing.ts?quota=2";
-import { MODELS } from "./shared/delivery-routing.ts?quota=3";
+import { MODELS } from "./shared/delivery-routing.ts?quota=4";
 import { modelKey, prepareExecution } from "./shared/execution.ts";
 
 const S = Schema.String;

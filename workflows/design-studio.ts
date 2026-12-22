@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { codexRouter } from "./shared/codex-routing.ts?quota=2";
-import { MODELS } from "./shared/delivery-routing.ts?quota=3";
+import { MODELS } from "./shared/delivery-routing.ts?quota=4";
 import { uiPlanning, uiReview } from "./shared/ui-delivery.ts";
 
 const S = Schema.String;

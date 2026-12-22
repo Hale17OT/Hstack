@@ -124,9 +124,10 @@ function routes(role, last, avoid, seed) {
     case "map": return [m.neonMedium, m.astraHigh, m.solHigh, ...opus];
     case "diagnose": return [...opus, m.astraHigh, m.solHigh, m.neonMedium];
     case "escalate": return [...high, m.astraHigh, m.neonHigh];
-    // Author families are excluded later. GPT work goes to Opus and Claude work to Sol, or Neon when risky.
+    // Author families are excluded later. GPT work goes to Opus, or Neon for risky code without UI. Claude work goes to Sol, or Neon when risky.
     case "review-standard": return [...opus, m.solHigh, m.neonHigh, m.astraHigh];
     case "review-risk": return [...high, m.neonHigh, m.solHigh, m.astraHigh];
+    case "review-risk-code": return [m.neonHigh, ...high, m.solHigh, m.astraHigh];
     case "review-visual": return [...high, m.astraHigh, m.neonHigh];
     case "review-systems": return [m.neonMedium, ...opus, m.astraHigh];
     case "review-performance": return [m.neonMedium, m.astraHigh, ...opus];

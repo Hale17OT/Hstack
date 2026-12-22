@@ -23,12 +23,12 @@ Before each GPT delegation or continuation, run `node "$HOME/.agents/skills/task
 
 The selector ranks the tightest active window first by remaining capacity, highest to lowest. Ties favor the least recently selected account and then rotate by run ID. If a delegate hits its limit, try another eligible Codex account first, then follow the usage-exhaustion fallback below.
 
-- **GPT-6.3 Astra Medium** owns technical planning before building starts. Give it the scope, acceptance criteria and evidence, and get an approach, risks and verification steps back. Skip a separate plan for a routine edit that follows an existing pattern.
+- **Gemini 4 Neon Medium** investigates the code before planning on every substantial task, and maps cross-system dependencies and large diffs. Have it trace entry points, callers, data flow, state ownership, reusable patterns and tests, citing files and symbols. Skip this for a routine edit.
+- **GPT-6.3 Astra Medium** owns technical planning before building starts. Give it Neon's code map, the scope, acceptance criteria and evidence, and get an approach, risks and verification steps back. Skip a separate plan for a routine edit that follows an existing pattern.
 - **GPT-6.2 Sol High** owns ordinary implementation, integration, regression tests and substantive fixes. Keep routine work bounded. For substantial work surface consequential decisions before editing and prove a representative slice before expansion.
 - **GPT-6.3 Astra High** owns advanced engineering, complex migrations and refactors, 3D (Blender/WebGL/WebGPU), simulations, games, advanced motion and bespoke creative sites. Prove the central interaction and target-device fallback early. Split mixed work at a real interface so Sol can integrate the surrounding features. Use Codex reasoningEffort medium or high as specified.
 - **Claude Opus 5.6 Medium** owns UX flows and information architecture: screens, steps, navigation, states and recovery.
 - **GPT-6.3 Astra High with an Opus 5.6 Medium critique** owns visual UI design. Astra interprets the references and creates the design. A fresh Opus delegate critiques it once for usability, missing states, accessibility and fit to the brief. Astra then revises once and explains any finding it rejects. Routine edits can follow an existing pattern.
-- **Gemini 4 Neon Medium** maps cross-system dependencies and large diffs.
 - **Claude Opus 5.6 Medium** diagnoses failures, stubborn bugs and slowness. For performance, measure a baseline, isolate the bottleneck and specify a repeatable benchmark. Compare after integration under identical conditions.
 - **Claude Opus 5.6 High** advises on exceptional architecture, concurrency, data integrity, risky migrations, repeated failures or material reviewer disagreements. Give a specific technical question and evidence. Keep routine decisions with the parent.
 
@@ -36,8 +36,9 @@ The selector ranks the tightest active window first by remaining capacity, highe
 
 For material scope, risk or uncertainty, start a fresh read-only review delegation. Give the brief, affected journeys, references, diff, reproduction and checks. Track every implementation and fix author including partial writes. Exclude all author families for the reviewed scope across accounts and providers. Sol and Astra share GPT, all Claude models share Claude, Neon is Gemini. A specialist assessment within a family cannot sign off. For mixed authorship, use an uninvolved family or keep delivery blocked if none is eligible.
 
-- Code written by GPT → Opus 5.6 Medium, or High for specific risk, complex engineering, exceptional architecture or data integrity. If Claude is unavailable, use Neon High.
-- Code written by Claude → GPT-6.2 Sol High, or Neon High for those risks. Then the other of the two, then Astra High.
+- Ordinary code written by GPT → Opus 5.6 Medium, then Neon High.
+- Risky code written by GPT (specific risk, complex engineering, exceptional architecture or data integrity) → Neon High when the change has no UI, then Opus 5.6 High. With UI, Opus 5.6 High first, then Neon High.
+- Code written by Claude → GPT-6.2 Sol High, or Neon High for the same risks. Then the other of the two, then Astra High.
 - Code written by Neon → Opus 5.6 at the same efforts, then Sol High.
 - Running UI, visual fidelity, motion or 3D → Opus 5.6 High, then Astra High when no GPT model built it, then Neon High. One Opus High pass can cover both the code and the UI.
 - Performance → Neon Medium, then Astra High or Opus. Large system diffs → Neon Medium, then Opus or Astra.

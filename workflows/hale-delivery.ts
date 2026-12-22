@@ -1,5 +1,5 @@
 // Usage-aware delivery workflows with cross-provider fallback routing.
-import { deliveryRouter } from "./shared/delivery-routing.ts?quota=3";
+import { deliveryRouter } from "./shared/delivery-routing.ts?quota=4";
 import { uiBuild, uiDesign, uiPlanning, uiReview } from "./shared/ui-delivery.ts";
 
 import { journeyDesign, journeyPlanning, journeyVerification } from "./shared/journey-delivery.ts";
@@ -66,13 +66,14 @@ const Critique = Schema.Struct({ findings: TextList, summary: Schema.String, blo
 const Assessment = Schema.Struct({ summary: Schema.String, checks: TextList, blocker: Schema.String });
 const advanced = work => work.creative || work.engineering !== "standard";
 
-function reviewer(work, { risk = "", visual = false } = {}) {
-  if (work.critical) return "review-risk";
+function reviewer(work, { risk = "", ui = false, visual = false } = {}) {
+  const risky = ui ? "review-risk" : "review-risk-code";
+  if (work.critical) return risky;
   if (work.performance) return "review-performance";
   if (work.creative || visual) return "review-visual";
-  if (advanced(work)) return "review-risk";
+  if (advanced(work)) return risky;
   if (work.crossSystem) return "review-systems";
-  return risk.trim() ? "review-risk" : "review-standard";
+  return risk.trim() ? risky : "review-standard";
 }
 
 function* assess(router, project, name, role, context, instructions) {
@@ -85,10 +86,12 @@ function* assess(router, project, name, role, context, instructions) {
 }
 
 function* prepare(router, project, work, context) {
+  if (work.substantial || work.crossSystem) context = brief(context, yield* assess(router, project,
+    "map-code", "map", context, "Map the relevant code before planning. Trace the entry points, callers, data flow, state ownership, existing patterns to reuse and tests. Cite files and symbols. Report dependencies, regression risks and unknowns. Describe what exists and leave the approach to the planner."));
   if (work.critical) context = brief(context, yield* assess(router, project, "architecture-assessment",
     "escalate", context, "Resolve the consequential engineering decision. Check integrity, migration, concurrency and recovery where relevant."));
-  if (work.performance || work.crossSystem) context = brief(context, yield* assess(router, project,
-    "systems-baseline", work.performance ? "diagnose" : "map", context, "Map dependencies and regression risks. For performance, measure the baseline, isolate bottlenecks and define a repeatable benchmark. For greenfield work define a target and measure the first working slice."));
+  if (work.performance) context = brief(context, yield* assess(router, project,
+    "systems-baseline", "diagnose", context, "Measure the baseline, isolate bottlenecks and define a repeatable benchmark. For greenfield work define a target and measure the first working slice."));
   return context;
 }
 
@@ -228,8 +231,17 @@ function* deliverTask(project, context, router) {
     classify,
     "Inspect the relevant code and working tree read-only. Classify actual impact as frontend, backend, or full-stack. Mark substantial for cross-layer contracts, multi-flow work or a meaningful architectural decision. Use visualDesign for a new flow or control, redesign, or materially different layout, responsive behavior, motion or interaction. Set uxFlow only when the change adds or restructures a multi-step flow, navigation or information architecture. Keep routine edits that follow an existing pattern on the short path. Identify specific risks such as authorization, data migration, retries, compatibility or release recovery, or return an empty risk string. Capture acceptance criteria, a real reproduction or baseline and the smallest viable edit. For an affected journey, use baseline for its entry and starting context, criteria for the observed outcome and recovery, and approach for relevant handoffs. Compare two practical shapes only for a meaningful design decision.",
   ));
-  const task = route.value;
-  const routed = yield* prepare(router, project, task, brief(context, section("Scope and acceptance evidence", task)));
+  let task = route.value;
+  let routed = yield* prepare(router, project, task, brief(context, section("Scope and acceptance evidence", task)));
+  if (task.substantial) {
+    const { criteria, baseline, approach, risk } = (yield* router.continueOrFallback("plan-from-map", project, route, "plan", Route, brief(
+      routed,
+      "Finalize the technical plan read-only from the code map and any assessments. Correct the initial approach, criteria, baseline and risk where the evidence disagrees. Put the ordered approach and its verification in approach, and keep it to the smallest viable change.",
+    ))).value;
+    // Keep the first classification so a revised plan cannot skip review.
+    task = { ...task, criteria, baseline, approach, risk: risk.trim() || task.risk };
+    routed = brief(routed, section("Final technical plan (supersedes the initial scope)", task));
+  }
   const design = (task.visualDesign || task.creative || task.uxFlow) && task.scope !== "backend"
     ? yield* shapeUi(router, project, "shape-ui-change", routed, brief(
         "Inspect the closest existing rendered flow and the supplied references. Keep the handoff scoped to the change and leave files untouched. Return artifactPaths only for existing references or artifacts.",
@@ -252,7 +264,7 @@ function* deliverTask(project, context, router) {
   if (blocker) return yield* stop(`Task verification blocked: ${blocker}`);
 
   if (advanced(task) || task.critical || task.performance || task.crossSystem || task.substantial || task.scope === "full-stack" || task.visualDesign || task.uxFlow || task.risk.trim()) {
-    return yield* verifyWithReview(router, project, reviewer(task, { risk: task.risk, visual: (task.visualDesign || task.uxFlow) && task.scope !== "backend" }), buildContext, build, task.scope !== "backend", "", task.performance);
+    return yield* verifyWithReview(router, project, reviewer(task, { risk: task.risk, ui: task.scope !== "backend", visual: (task.visualDesign || task.uxFlow) && task.scope !== "backend" }), buildContext, build, task.scope !== "backend", "", task.performance);
   }
   return { build: build.value, fallbacks: router.fallbacks() };
 }
@@ -337,7 +349,7 @@ function* deliverProject(project, context, router) {
   const coreBlocker = verificationBlocker(coreSlice.value);
   if (coreBlocker) return yield* stop(`Core slice verification blocked: ${coreBlocker}`);
 
-  const slice = yield* verifyWithReview(router, project, reviewer(plan, { visual: plan.hasUi }),
+  const slice = yield* verifyWithReview(router, project, reviewer(plan, { ui: plan.hasUi, visual: plan.hasUi }),
     brief(spec, "Assess only the representative slice before expansion. Inspect its running behavior and diff. Check the plan, interfaces and architecture. For performance record first-slice measurements."),
     coreSlice, plan.hasUi, "slice-");
   spec = brief(spec, section("Accepted slice", slice.build), section("Slice assessment", slice.review));
@@ -362,7 +374,7 @@ function* deliverProject(project, context, router) {
   const blocker = verificationBlocker(build.value);
   if (blocker) return yield* stop(`App verification blocked: ${blocker}`);
 
-  const release = yield* verifyWithReview(router, project, reviewer(plan, { visual: plan.hasUi }), spec, build, plan.hasUi, "", plan.performance);
+  const release = yield* verifyWithReview(router, project, reviewer(plan, { ui: plan.hasUi, visual: plan.hasUi }), spec, build, plan.hasUi, "", plan.performance);
   return { ...release, plan, design, sliceReview: slice.review };
 }
 
@@ -379,6 +391,6 @@ function delivery(name, version, execute) {
 }
 
 export default [
-  delivery("task-delivery", 11, deliverTask),
-  delivery("project-delivery", 12, deliverProject),
+  delivery("task-delivery", 12, deliverTask),
+  delivery("project-delivery", 13, deliverProject),
 ];

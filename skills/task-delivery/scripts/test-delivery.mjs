@@ -53,6 +53,7 @@ globalThis.T3={
     if(config.fail?.[name])return {outcome:"failed",reason:config.fail[name]};
     let value=evidence;
     if(opts.returns.engineering)value={engineering:"standard",scope:"frontend",substantial:true,uxFlow:false,risk:"",question:"",hasUi:true,requirementsPath:"r",architecturePath:"a",...config};
+    if(!opts.returns.substantial)delete value.substantial;
     if(opts.returns.findings && !opts.returns.verdict)value={summary:"done",blocker:"",findings:config.critique?["missing empty state"]:[]};
     if(opts.returns.verdict){
       const fail=config.fixes-->0;
@@ -85,21 +86,24 @@ test("recurring findings escalate after two fixes and recheck beyond three",asyn
   assert.equal(calls.filter(c=>c[0].startsWith("fix-")&&c[1]===astra).length,4);
 });
 test("performance and high risk",async()=>{
-  await run(0,{performance:true});assert.deepEqual(calls.map(c=>c[1]),[astra,opus,sol,neon]);
-  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[astra,opus,sol,opus]);
-  await run(0,{crossSystem:true});assert.deepEqual(calls.map(c=>c[1]),[astra,neon,sol,neon]);
+  await run(0,{performance:true});assert.deepEqual(calls.map(c=>c[1]),[astra,neon,opus,astra,sol,neon]);
+  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[astra,neon,opus,astra,sol,opus]);
+  await run(0,{crossSystem:true});assert.deepEqual(calls.map(c=>c[1]),[astra,neon,astra,sol,neon]);
+  await run(0,{critical:true,scope:"backend"});assert.deepEqual(calls.at(-1),["independent-review",neon,"high"]);
+  await run(0,{risk:"auth",scope:"backend"});assert.deepEqual(calls.at(-1),["independent-review",neon,"high"]);
+  await run(0,{scope:"backend"});assert.deepEqual(calls.at(-1),["independent-review",opus,"medium"]);
 });
 test("model-only denial allows Astra on same account",async()=>{
   const result=await run(0,{fail:{"implement-and-verify":"model not supported"}});
-  assert.equal(calls[2][1],astra);assert(result.fallbacks.length);
+  assert.equal(calls.find(c=>c[0]==="implement-and-verify-fallback-1")[1],astra);assert(result.fallbacks.length);
 });
 test("failed partial writer excluded from final review",async()=>{
   await run(0,{fail:{"implement-and-verify":"account usage limit"}});
-  assert.deepEqual(new Set(calls.slice(2).map(c=>c[1])),new Set([neon,opus]));
+  assert.deepEqual(new Set(calls.slice(4).map(c=>c[1])),new Set([neon,opus]));
 });
 test("fallback reviewer and non-author fix",async()=>{
   await run(0,{fixes:1,fail:{"independent-review":"account usage limit","independent-review-fallback-1":"account usage limit"}});
-  assert.deepEqual(calls.map(c=>c[1]),[astra,sol,opus,oldOpus,neon,sol,neon]);
+  assert.deepEqual(calls.map(c=>c[1]),[astra,neon,astra,sol,opus,oldOpus,neon,sol,neon]);
 });
 test("no GPT, two fallback writers cannot approve the integrated build",async()=>{
   await assert.rejects(run(1,{noGPT:true}),/author-independence/);
@@ -116,10 +120,18 @@ test("reviewers follow the author and the risk",()=>{
   assert.deepEqual(first("review-standard","codex"),[opus,"medium"]);
   assert.deepEqual(first("review-risk","codex"),[opus,"high"]);
   assert.deepEqual(first("review-visual","codex"),[opus,"high"]);
+  assert.deepEqual(first("review-risk-code","codex"),[neon,"high"]);
+  assert.deepEqual(first("review-risk-code","claude"),[neon,"high"]);
   assert.deepEqual(first("review-standard","claude"),[sol,"high"]);
   assert.deepEqual(first("review-risk","claude"),[neon,"high"]);
   assert.deepEqual(first("review-visual","claude"),[astra,"high"]);
   assert.deepEqual(first("review-standard","neon"),[opus,"medium"]);
+});
+test("Neon maps substantial work, Astra plans from it and small work skips both",async()=>{
+  await run(0,{});
+  assert.deepEqual(calls.slice(0,4).map(c=>c.slice(0,2)),[["inspect-and-route",astra],["map-code",neon],["plan-from-map",astra],["implement-and-verify",sol]]);
+  await run(0,{substantial:false,scope:"backend"});
+  assert.deepEqual(calls.map(c=>c[0]),["inspect-and-route","implement-and-verify"]);
 });
 test("each specialist role starts with its chosen model and effort",()=>{
   const chosen={plan:[astra,"medium"],implement:[sol,"high"],advanced:[astra,"high"],ux:[opus,"medium"],design:[astra,"high"],

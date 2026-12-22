@@ -4,8 +4,8 @@ Five interactive skills and companion scripted [T3 Code](https://t3.codes/) work
 
 | Skill | When to use it | What it checks |
 | --- | --- | --- |
-| [Task Delivery](skills/task-delivery/SKILL.md) v11 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
-| [Project Delivery](skills/project-delivery/SKILL.md) v12 | A project spanning multiple features | A working slice before expansion and a second review after integration |
+| [Task Delivery](skills/task-delivery/SKILL.md) v12 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
+| [Project Delivery](skills/project-delivery/SKILL.md) v13 | A project spanning multiple features | A working slice before expansion and a second review after integration |
 | [Design Studio](skills/design-studio/SKILL.md) v7 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
 | [Creative Studio](skills/creative-studio/SKILL.md) v1 | Concept art, storyboards and 3D environments | User selection, composition, asset provenance and production handoff |
 | [Commit Catchup](skills/commit-catchup/SKILL.md) | Split accumulated edits into chronological local commits | Intermediate dependencies, both timestamps, planned paths and final tree |
