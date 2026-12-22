@@ -43,10 +43,10 @@ def main():
     args = parser.parse_args()
     try:
         payload = json.loads(args.input_file.read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict) or type(payload.get("allowFable", False)) is not bool or set(payload) - {"allowFable"} != {"project", "task", "parentProviderInstanceId"}:
+        if not isinstance(payload, dict) or set(payload) != {"project", "task", "parentProviderInstanceId"}:
             raise ValueError("Provide a JSON object with project, task and parentProviderInstanceId fields.")
-        if any(not isinstance(value, str) or not value.strip() for key, value in payload.items() if key != "allowFable"):
-            raise ValueError("All required fields must be nonempty strings.")
+        if any(not isinstance(value, str) or not value.strip() for value in payload.values()):
+            raise ValueError("All fields must be nonempty strings.")
         command, env = cli_command()
         return subprocess.run(
             [*command, "workflow", "start", args.workflow, "--input",

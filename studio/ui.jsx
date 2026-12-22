@@ -19,7 +19,7 @@ export function modelName(s) {
   return (
     s.model
       ?.replace(/^gpt-([\d.]+)-(.*)/, "$2 $1")
-      .replace("claude-opus-5-5", "Opus 5.5")
+      .replace(/^claude-opus-(\d+)-(\d+)$/, "Opus $1.$2")
       .replace("gemini-4-neon", "Neon 4")
       .replace(/^./, (c) => c.toUpperCase()) ||
     (s.kind === "agent" ? "Agent" : s.kind || "Step")

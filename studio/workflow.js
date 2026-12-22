@@ -246,7 +246,7 @@ export function validateDraft(draft) {
 
 const sol = "gpt-6.2-sol";
 const astra = "gpt-6.3-astra";
-const opus = "claude-opus-5-5";
+const opus = "claude-opus-5-6";
 
 function agent(assignment, model = sol, effort = "medium") {
   return { assignment, model, effort };

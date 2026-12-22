@@ -4,9 +4,9 @@ Five interactive skills and companion scripted [T3 Code](https://t3.codes/) work
 
 | Skill | When to use it | What it checks |
 | --- | --- | --- |
-| [Task Delivery](skills/task-delivery/SKILL.md) v10 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
-| [Project Delivery](skills/project-delivery/SKILL.md) v11 | A project spanning multiple features | A working slice before expansion and a second review after integration |
-| [Design Studio](skills/design-studio/SKILL.md) v6 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
+| [Task Delivery](skills/task-delivery/SKILL.md) v11 | A scoped change in an existing project | Relevant tests, rendered UI evidence and independent review when required |
+| [Project Delivery](skills/project-delivery/SKILL.md) v12 | A project spanning multiple features | A working slice before expansion and a second review after integration |
+| [Design Studio](skills/design-studio/SKILL.md) v7 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
 | [Creative Studio](skills/creative-studio/SKILL.md) v1 | Concept art, storyboards and 3D environments | User selection, composition, asset provenance and production handoff |
 | [Commit Catchup](skills/commit-catchup/SKILL.md) | Split accumulated edits into chronological local commits | Intermediate dependencies, both timestamps, planned paths and final tree |
 
@@ -52,7 +52,7 @@ npm run execute
 Use a free port or stop the earlier viewer first. `HSTACK_DB` overrides are refused in execution mode. The viewer and CLI share `T3CODE_HOME`. Keep this server on a trusted machine. Other local programs can submit commands while it is enabled. Close it when done.
 
 - **Run workflow** starts one of the three installed delivery or design scripts. Design Studio also requires a tool, authorized destination and writer. **Run** in Designer sends the current graph, including unsaved edits, to the separate interpreter. An illustrative template runs its own graph, with different behavior from the registered script.
-- Select a project and enter the task. Review the root, supervisor and any imported instructions before **Start run**. Agents may edit files and consume provider quota. Keep secrets out of inputs. T3 retains them and the local CLI receives them as arguments. Studio does not enable Fable.
+- Select a project and enter the task. Review the root, supervisor and any imported instructions before **Start run**. Agents may edit files and consume provider quota. Keep secrets out of inputs. T3 retains them and the local CLI receives them as arguments.
 - For a no-agent example, connect Start to Approval, route approve and reject to separate End steps, and enter "Review the release checklist". On the live Canvas, open **Manage** to answer or cancel. Check the project for partial edits before retrying a paused step. Cancellation leaves completed work intact. Stopped and completed runs are terminal.
 - After a lost response, reopen the launch dialog in the same tab and choose **Find earlier run**. Retry only with identical inputs. If you closed the tab, lost browser storage or switched environments, check T3 history before starting again.
 
@@ -73,7 +73,7 @@ Run `npm test` in `studio` for disposable SQLite and streaming checks. With Stud
 
 Use the latest main branch. Earlier commits reconstruct the development sequence from saved snapshots and chat records. Some intermediate versions are grouped, and historical versions can call paid models automatically.
 
-1. Configure T3 Code with workflows and delegation enabled. The scripts target Codex (Astra 6.3 and Sol 6.2), Claude (Opus 5.5) and Gemini (Neon). Check your model catalog and provider IDs against [the router](workflows/shared/delivery-routing.ts). Availability depends on your accounts.
+1. Configure T3 Code with workflows and delegation enabled. The scripts target Codex (Astra 6.3 and Sol 6.2), Claude (Opus 5.6, with Opus 5.5 on Antigravity as a fallback) and Gemini (Neon). Check your model catalog and provider IDs against [the router](workflows/shared/delivery-routing.ts). Availability depends on your accounts.
 2. Install Node.js 22.18 or later, Python 3.10 or later and the Codex CLI. The Python launchers also need the T3 CLI. For canvas work, connect Penpot MCP or Figma Console with its Desktop Bridge.
 3. Copy all directories (including the shared studio-core folder) inside `skills/` into `~/.agents/skills/`. Copy the contents of `workflows/`, including `shared/`, into `~/.t3/workflows/`. Back up conflicting files first. Keep these relative paths because the skills share launchers and routing code.
 4. Check that T3 lists the four workflows. [hale-delivery.ts](workflows/hale-delivery.ts) registers both delivery workflows. [design-studio.ts](workflows/design-studio.ts) registers the third. [studio-designer.ts](workflows/studio-designer.ts) runs Designer snapshots.
@@ -97,7 +97,7 @@ The three scripted skills and their workflows use the same Codex ranking. The ac
 
 For an interactive check, run `node ~/.agents/skills/task-delivery/scripts/accounts.mjs PARENT MODEL EFFORT RUN_ID [RECENT_ID ...]` with previous selections in chronological order. The first `eligible` ID is the recommended delegate. The `capacity` list shows `fiveHourRemaining` and `weeklyRemaining` as percentages, including exhausted providers. Delivery route steps record the same readings and Design Studio records the selected account's readings. No email addresses are included.
 
-Design Studio v6 requires Astra High, Opus High and Neon High to approve the same specification within three rounds. An optional leading score (1-10) or scripted `targetScore` is a minimum for each vote. One writer edits, then a different model inspects rendered output. All three workflows require explicit per-run authorization and available paid credits for Fable 5.2 (`allowFable: true`). Other models can still consume quota or incur charges. Keep settings, credentials and run evidence outside this repository.
+Design Studio v7 requires Astra High, Opus High and Neon High to approve the same specification within three rounds. An optional leading score (1-10) or scripted `targetScore` is a minimum for each vote. One writer edits, then a different model inspects rendered output. No skill or workflow routes to Fable 5.2. The routed models can still consume quota or incur charges. Keep settings, credentials and run evidence outside this repository.
 
 ## Verify locally
 

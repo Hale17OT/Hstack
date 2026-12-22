@@ -14,7 +14,7 @@ const titles = {
   "studio-designer": "Designer workflow",
 };
 
-// Design Studio v4 routes these actors directly instead of writing route plans.
+// Design Studio routes these actors directly instead of writing route plans.
 const designModels = {
   neon: { model: "gemini-4-neon", instanceId: "antigravity" },
   astra: { model: "gpt-6.3-astra" },
@@ -110,7 +110,7 @@ function decisionSummary(row, result, run) {
     let revision = /^r\d{1,6}$/.test(result.revision)
       ? ` ${result.revision}`
       : "";
-    if (run.workflow === "design-studio" && run.version === 6) {
+    if (run.workflow === "design-studio" && run.version >= 6) {
       if (!Number.isFinite(result.score) || result.score < 1 || result.score > 10)
         return "Invalid score";
       revision += ` (${result.score}/10)`;
@@ -173,9 +173,10 @@ function readSteps(rows, run) {
       /^(?:vote|pitch)-(astra|opus|fable|neon)(?:-|$)/.exec(name)?.[1] ??
       (selectedAccount ? "astra" : null);
     const design =
-      run.workflow === "design-studio" && [4, 6].includes(run.version) && actor
+      run.workflow === "design-studio" && [4, 6, 7].includes(run.version) && actor
         ? {
             ...designModels[actor],
+            ...(actor === "opus" && run.version >= 7 && { model: "claude-opus-5-6" }),
             instanceId:
               selectedAccount?.instanceId ?? designModels[actor].instanceId,
             options: [{ id: "effort", value: "high" }],

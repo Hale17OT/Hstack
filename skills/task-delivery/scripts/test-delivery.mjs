@@ -13,14 +13,14 @@ writeFileSync(file,readFileSync(file,"utf8")
   .replace("function readT3Settings() {","function readT3Settings() { return globalThis.settings;")
   .replace("settingsOverride = null) {","settingsOverride = null) { return globalThis.accounts;"));
 const { MODELS:m, buildCandidates, classifyFailure, bucketKey } = await import(pathToFileURL(join(base,"shared/delivery-routing.ts")));
-const sol=m.solMedium.model, astra=m.astraHigh.model, opus=m.opusMedium.model, neon=m.neonMedium.model, fable=m.fableHigh.model;
+const sol=m.solHigh.model, astra=m.astraHigh.model, opus=m.opusMedium.model, neon=m.neonMedium.model, oldOpus=m.opusAntigravityMedium.model;
 const account={instanceId:"a",identity:"a",index:0,used:20};
 const pick=(role,opts={})=>buildCandidates({role,rankedCodex:[account],...opts}).map(s=>s.model);
 test("model access, headroom, and shared vs separate quotas",()=>{
   assert.equal(pick("implement",{rankedCodex:[{...account,supports:[astra+":medium"]}]})[0],astra);
   assert.equal(pick("advanced",{rankedCodex:[{...account,used:100}]}).includes(sol),false);
   assert.equal(pick("advanced",{exhaustedBuckets:new Set(["codex:a/"+astra])})[0],sol);
-  assert.equal(bucketKey(m.opusMedium),bucketKey(m.fableHigh));
+  assert.equal(bucketKey(m.opusMedium),bucketKey(m.opusHigh));
   assert.notEqual(bucketKey(m.neonMedium),bucketKey(m.opusAntigravityMedium));
   assert.equal(classifyFailure("model not supported"),"model");
   assert.equal(classifyFailure("HTTP 503"),"outage");
@@ -28,9 +28,9 @@ test("model access, headroom, and shared vs separate quotas",()=>{
   assert.equal(classifyFailure("invalid schema"),"fatal");
 });
 test("reviewer exclusions and preferred model on a new account",()=>{
-  assert.deepEqual(pick("review-critical",{excludedFamilies:["codex","claude"]}),[neon]);
-  assert.deepEqual(pick("review-astra",{excludedFamilies:["codex","claude","neon"]}),[]);
-  assert.equal(pick("review-opus",{preferredModel:{...m.astraHigh,instanceId:"b"}})[0],astra);
+  assert.deepEqual(pick("review-risk",{excludedFamilies:["codex","claude"]}),[neon]);
+  assert.deepEqual(pick("review-visual",{excludedFamilies:["codex","claude","neon"]}),[]);
+  assert.equal(pick("review-standard",{preferredModel:{...m.astraHigh,instanceId:"b"}})[0],astra);
   assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"neon"})[0],opus);
   assert.equal(pick("implement",{rankedCodex:[],lastFallbackFamily:"claude"})[0],neon);
 });
@@ -49,10 +49,11 @@ globalThis.T3={
     const instanceId=opts.model?.instanceId ?? opts.thread.instanceId;
     assert(!config.forbidden?.includes(instanceId));
     const model=opts.model?.model || opts.thread.model;
-    calls.push([name,model]);
+    calls.push([name,model,opts.model?.options[0].value]);
     if(config.fail?.[name])return {outcome:"failed",reason:config.fail[name]};
     let value=evidence;
-    if(opts.returns.engineering)value={engineering:"standard",scope:"frontend",substantial:true,risk:"",question:"",hasUi:true,requirementsPath:"r",architecturePath:"a",...config};
+    if(opts.returns.engineering)value={engineering:"standard",scope:"frontend",substantial:true,uxFlow:false,risk:"",question:"",hasUi:true,requirementsPath:"r",architecturePath:"a",...config};
+    if(opts.returns.findings && !opts.returns.verdict)value={summary:"done",blocker:"",findings:config.critique?["missing empty state"]:[]};
     if(opts.returns.verdict){
       const fail=config.fixes-->0;
       value={...evidence,verdict:fail?"changes-requested":"pass",findings:fail?["bug"]:[],renderedEvidence:config.blind?[]:["desktop"],recurring:true,advancedFix:!!config.creative};
@@ -63,15 +64,15 @@ globalThis.T3={
 const {default:workflows}=await import(pathToFileURL(join(base,"hale-delivery.ts")));
 async function run(i,c={}){
   calls=[];seen=new Set();config=c;globalThis.accounts=c.pool ?? (c.noGPT?[]:c.second?[account,{...account,instanceId:"b",identity:"b",index:1,used:30}]:[account]);
-  const it=workflows[i].run({allowFable:c.allowFable,project:"fixture",task:"test",parentProviderInstanceId:c.parent ?? "claudeAgent"},{id:"demo"});
+  const it=workflows[i].run({project:"fixture",task:"test",parentProviderInstanceId:c.parent ?? "claudeAgent"},{id:"demo"});
   let step=it.next();
   while(!step.done)step=it.next(await step.value);
   return step.value;
 }
-test("mixed project gates expansion, prototype and core by Astra, Sol integrates",async()=>{
+test("mixed project: Opus flows and critique, Astra design, prototype and core, Sol integrates",async()=>{
   await run(1,{creative:true,engineering:"mixed"});
-  assert.deepEqual(calls.map(c=>c[1]),[sol,opus,astra,astra,opus,sol,opus]);
-  assert.equal(calls[4][0],"slice-independent-review");
+  assert.deepEqual(calls.map(c=>c[1]),[astra,opus,astra,opus,astra,astra,opus,sol,opus]);
+  assert.equal(calls[6][0],"slice-independent-review");
 });
 test("missing visual evidence blocks expansion",async()=>{
   await assert.rejects(run(1,{blind:true}),/rendered UI/);
@@ -84,9 +85,9 @@ test("recurring findings escalate after two fixes and recheck beyond three",asyn
   assert.equal(calls.filter(c=>c[0].startsWith("fix-")&&c[1]===astra).length,4);
 });
 test("performance and high risk",async()=>{
-  await run(0,{performance:true});assert.deepEqual(calls.map(c=>c[1]),[sol,neon,sol,neon]);
-  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[sol,opus,sol,opus]);
-  await run(0,{critical:true,allowFable:true});assert.deepEqual(calls.map(c=>c[1]),[sol,fable,sol,fable]);
+  await run(0,{performance:true});assert.deepEqual(calls.map(c=>c[1]),[astra,opus,sol,neon]);
+  await run(0,{critical:true});assert.deepEqual(calls.map(c=>c[1]),[astra,opus,sol,opus]);
+  await run(0,{crossSystem:true});assert.deepEqual(calls.map(c=>c[1]),[astra,neon,sol,neon]);
 });
 test("model-only denial allows Astra on same account",async()=>{
   const result=await run(0,{fail:{"implement-and-verify":"model not supported"}});
@@ -98,7 +99,7 @@ test("failed partial writer excluded from final review",async()=>{
 });
 test("fallback reviewer and non-author fix",async()=>{
   await run(0,{fixes:1,fail:{"independent-review":"account usage limit","independent-review-fallback-1":"account usage limit"}});
-  assert.deepEqual(calls.map(c=>c[1]),[sol,sol,opus,opus,neon,sol,neon]);
+  assert.deepEqual(calls.map(c=>c[1]),[astra,sol,opus,oldOpus,neon,sol,neon]);
 });
 test("no GPT, two fallback writers cannot approve the integrated build",async()=>{
   await assert.rejects(run(1,{noGPT:true}),/author-independence/);
@@ -106,12 +107,45 @@ test("no GPT, two fallback writers cannot approve the integrated build",async()=
 });
 
 
-test("routine continuation falls back across accounts before changing GPT model",async()=>{
+test("a build falls back across accounts before changing GPT model",async()=>{
   const result=await run(0,{substantial:false,second:true,fail:{"implement-and-verify":"account usage limit"}});
   assert.equal(result.fallbacks[0].selected.startsWith("b/"+sol),true);
 });
-test("Astra review eligible for Claude work",async()=>{
-  assert.equal(pick("review-astra",{excludedFamilies:["claude"]})[0],astra);
+test("reviewers follow the author and the risk",()=>{
+  const first=(role,author)=>{const s=buildCandidates({role,rankedCodex:[account],excludedFamilies:[author]})[0];return [s.model,s.options[0].value]};
+  assert.deepEqual(first("review-standard","codex"),[opus,"medium"]);
+  assert.deepEqual(first("review-risk","codex"),[opus,"high"]);
+  assert.deepEqual(first("review-visual","codex"),[opus,"high"]);
+  assert.deepEqual(first("review-standard","claude"),[sol,"high"]);
+  assert.deepEqual(first("review-risk","claude"),[neon,"high"]);
+  assert.deepEqual(first("review-visual","claude"),[astra,"high"]);
+  assert.deepEqual(first("review-standard","neon"),[opus,"medium"]);
+});
+test("each specialist role starts with its chosen model and effort",()=>{
+  const chosen={plan:[astra,"medium"],implement:[sol,"high"],advanced:[astra,"high"],ux:[opus,"medium"],design:[astra,"high"],
+    critique:[opus,"medium"],prototype:[astra,"high"],map:[neon,"medium"],diagnose:[opus,"medium"],escalate:[opus,"high"]};
+  for(const [role,expected] of Object.entries(chosen)){
+    const [s]=buildCandidates({role,rankedCodex:[account]});
+    assert.deepEqual([s.model,s.options[0].value],expected,role);
+  }
+});
+test("Antigravity Opus 5.5 only follows direct Opus 5.6, including on a recheck",()=>{
+  assert.equal(opus,"claude-opus-5-6");
+  assert.equal(oldOpus,"claude-opus-5-5");
+  for(const opts of [{},{preferredModel:m.opusAntigravityMedium,exhaustedBuckets:new Set(["antigravity:claude"])}])
+    assert.equal(pick("review-standard",opts)[0],opus);
+  assert.equal(pick("review-standard",{exhaustedBuckets:new Set(["claudeAgent:claude"])})[0],oldOpus);
+});
+test("visual design gets one critique and revises only when there are findings",async()=>{
+  const ui={substantial:false,visualDesign:true};
+  await run(0,{...ui});
+  assert.deepEqual(calls.map(c=>c[0]),["inspect-and-route","shape-ui-change","shape-ui-change-critique","implement-and-verify","independent-review"]);
+  assert.deepEqual(calls.at(-1).slice(1),[opus,"high"]);
+  await run(0,{...ui,uxFlow:true,critique:true});
+  assert.deepEqual(calls.map(c=>c.slice(0,2)),[["inspect-and-route",astra],["shape-ui-change-flows",opus],["shape-ui-change",astra],
+    ["shape-ui-change-critique",opus],["shape-ui-change-revision",astra],["implement-and-verify",sol],["independent-review",opus]]);
+  await run(0,{...ui,fail:{"shape-ui-change":"provider unavailable"}});
+  assert.deepEqual(calls.slice(2,4).map(c=>c[1]),[opus,neon]);
 });
 const {delegateAccounts}=await import(pathToFileURL(file));
 test("parent excluded across both workflows including fixes and continuations",async()=>{
@@ -129,15 +163,8 @@ test("last remaining account cannot be borrowed after quota failure",async()=>{
   assert([opus,neon].includes(calls[2][1]));
 });
 
-test("paid Fable is opt-in including retries",()=>{
-  for(const role of ["review-critical","review-engineering","escalate"]){
-    assert(!pick(role).includes(fable));
-    assert(!pick(role,{preferredModel:m.fableHigh}).includes(fable));
-    assert(pick(role,{allowFable:true}).includes(fable));
-    assert(!pick(role,{allowFable:true,excludedFamilies:["claude"]}).includes(fable));
-  }
-  assert.equal(pick("review-critical")[0],opus);
-  assert.equal(classifyFailure("Fable 5.2 requires usage credits"),"model");
+test("Fable is never routed",()=>{
+  assert(!Object.values(m).some(s=>s.model.includes("fable")));
 });
 
 test("discover configured providers and rotate tied delegates after parent exclusion", async () => {

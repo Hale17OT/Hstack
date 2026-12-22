@@ -3,11 +3,9 @@ import { snapshot, snapshotSchema, rotationSeed, rankAccounts, delegateAccounts,
 const gpt = (model, value) => ({ model, options: [{ id: "reasoningEffort", value }] });
 
 export const MODELS = {
-  solMedium: gpt("gpt-6.2-sol", "medium"),
   solHigh: gpt("gpt-6.2-sol", "high"),
   astraMedium: gpt("gpt-6.3-astra", "medium"),
   astraHigh: gpt("gpt-6.3-astra", "high"),
-  fableHigh: { instanceId: "claudeAgent", model: "claude-fable-5-2", options: [{ id: "effort", value: "high" }] },
   neonMedium: {
     instanceId: "antigravity",
     model: "gemini-4-neon",
@@ -20,12 +18,12 @@ export const MODELS = {
   },
   opusMedium: {
     instanceId: "claudeAgent",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     options: [{ id: "effort", value: "medium" }],
   },
   opusHigh: {
     instanceId: "claudeAgent",
-    model: "claude-opus-5-5",
+    model: "claude-opus-5-6",
     options: [{ id: "effort", value: "high" }],
   },
   opusAntigravityMedium: {
@@ -98,39 +96,40 @@ function specKey(spec) {
 
 const modelKey = spec => bucketKey(spec) + "/" + spec.model;
 const providerKey = spec => spec.model.startsWith("gpt-") ? "codex" : spec.instanceId;
-const isBuild = role => ["plan", "routine", "implement", "advanced"].includes(role);
+const isBuild = role => ["plan", "implement", "advanced"].includes(role);
 
 function unavailable(spec, blocked) {
   return blocked.has(bucketKey(spec)) || blocked.has(modelKey(spec)) ||
     blocked.has("provider:" + providerKey(spec));
 }
 
-function routes(role, last, avoid, seed, allowFable) {
+function routes(role, last, avoid, seed) {
   const m = MODELS;
+  // Antigravity has no Opus 5.6, so its 5.5 route is only a last-resort Claude fallback.
   const opus = [m.opusMedium, m.opusAntigravityMedium];
   const high = [m.opusHigh, m.opusAntigravityHigh];
-  const previous = last ?? avoid;
+  const previous = last ?? (avoid === "codex" ? null : avoid);
   const neonFirst = previous ? previous === "claude" : seed % 2 === 0;
   switch (role) {
-    case "routine":
     case "plan":
+      return [m.astraMedium, m.solHigh, ...(neonFirst ? [m.neonMedium, ...opus] : [...opus, m.neonMedium])];
     case "implement":
-      return [m.solMedium, m.astraMedium, ...(neonFirst ? [m.neonMedium, ...opus] : [...opus, m.neonMedium])];
+      return [m.solHigh, m.astraMedium, ...(neonFirst ? [m.neonMedium, ...opus] : [...opus, m.neonMedium])];
     case "advanced":
       return [m.astraHigh, m.solHigh, ...(neonFirst ? [m.neonHigh, ...high] : [...high, m.neonHigh])];
-    case "design": return [...opus, m.astraHigh, m.neonMedium];
+    case "ux": return [...opus, m.astraHigh, m.neonHigh];
+    case "design": return [m.astraHigh, ...opus, m.neonHigh];
+    case "critique": return [...opus, m.neonHigh, m.astraHigh];
     case "prototype": return [m.astraHigh, ...high, m.neonHigh];
-    case "diagnose": return [m.neonMedium, m.astraHigh, m.solHigh, ...opus];
-    case "escalate":
-    case "review-critical": return allowFable === true
-      ? [m.fableHigh, m.astraHigh, ...high, m.neonHigh]
-      : [...high, m.astraHigh, m.neonHigh];
-    case "review-engineering": return [m.astraHigh, ...(allowFable === true ? [m.fableHigh] : []), ...high, m.neonHigh];
-    case "review-astra": return [m.astraHigh, ...high, m.neonHigh];
-    case "review-opus": return [...opus, m.astraMedium, m.neonMedium];
-    case "review-opus-high": return [...high, m.astraHigh, m.neonHigh];
+    case "map": return [m.neonMedium, m.astraHigh, m.solHigh, ...opus];
+    case "diagnose": return [...opus, m.astraHigh, m.solHigh, m.neonMedium];
+    case "escalate": return [...high, m.astraHigh, m.neonHigh];
+    // Author families are excluded later. GPT work goes to Opus and Claude work to Sol, or Neon when risky.
+    case "review-standard": return [...opus, m.solHigh, m.neonHigh, m.astraHigh];
+    case "review-risk": return [...high, m.neonHigh, m.solHigh, m.astraHigh];
+    case "review-visual": return [...high, m.astraHigh, m.neonHigh];
     case "review-systems": return [m.neonMedium, ...opus, m.astraHigh];
-    case "review-neon": return [m.neonMedium, m.astraHigh, ...opus];
+    case "review-performance": return [m.neonMedium, m.astraHigh, ...opus];
     default: throw new Error("Unknown delivery role " + role);
   }
 }
@@ -138,15 +137,15 @@ function routes(role, last, avoid, seed, allowFable) {
 export function buildCandidates({
   role, rankedCodex = [], enabledProviders, exhaustedBuckets = new Set(),
   lastFallbackFamily, avoidFamily, preferredModel, runSeed = 0, excludedFamilies = [],
-  recent = [], offset = 0, allowFable = false,
+  recent = [], offset = 0,
 }) {
-  const choices = routes(role, lastFallbackFamily, avoidFamily, runSeed, allowFable);
+  const choices = routes(role, lastFallbackFamily, avoidFamily, runSeed);
   const excluded = new Set(excludedFamilies);
   if (role.startsWith("review-") && avoidFamily) excluded.add(avoidFamily);
   // Retry the reporting model on any eligible account before changing models.
   if (preferredModel) {
     choices.unshift(preferredModel);
-    if (preferredModel.model === MODELS.opusMedium.model) {
+    if (familyOf(preferredModel) === "claude") {
       const high = preferredModel.options[0].value === "high";
       choices.splice(1, 0, ...(high ? [MODELS.opusHigh, MODELS.opusAntigravityHigh]
         : [MODELS.opusMedium, MODELS.opusAntigravityMedium]));
@@ -154,7 +153,6 @@ export function buildCandidates({
   }
   const result = new Map();
   for (const choice of choices) {
-    if (allowFable !== true && choice.model === MODELS.fableHigh.model) continue;
     if (excluded.has(familyOf(choice))) continue;
     const add = spec => {
       if (enabledProviders && !enabledProviders.has(spec.instanceId)) return;
@@ -170,7 +168,7 @@ export function buildCandidates({
   return [...result.values()];
 }
 
-export function deliveryRouter(runId, parentProviderInstanceId, allowFable = false) {
+export function deliveryRouter(runId, parentProviderInstanceId) {
   const ModelOptionSchema = Schema.Struct({ id: Schema.String, value: Schema.String });
   const ModelSpecSchema = Schema.Struct({
     instanceId: Schema.String,
@@ -220,11 +218,11 @@ export function deliveryRouter(runId, parentProviderInstanceId, allowFable = fal
         const rankedCodex = excludedFamilies.includes("codex") || exhaustedBuckets.has("provider:codex")
           ? [] : await delegateAccounts(parentProviderInstanceId, settings);
         const candidates = buildCandidates({
-          role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily, allowFable,
+          role, rankedCodex, enabledProviders, exhaustedBuckets, lastFallbackFamily,
           avoidFamily, preferredModel, runSeed, excludedFamilies, recent: recentCodex,
           offset: runSeed,
         });
-        const primary = preferredModel ?? routes(role, lastFallbackFamily, avoidFamily, runSeed, allowFable)
+        const primary = preferredModel ?? routes(role, lastFallbackFamily, avoidFamily, runSeed)
           .find(spec => !excludedFamilies.includes(familyOf(spec)));
         return { candidates, capacity: rankedCodex.map(snapshot), primary: primary?.model ?? "" };
       }),

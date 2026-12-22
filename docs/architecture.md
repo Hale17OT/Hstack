@@ -63,8 +63,8 @@ T3 loads TypeScript source that registers `T3.workflow(name, { version, payload 
 
 ### Templates and verification
 
-- **Task Delivery** (`task-delivery@10`) shows scope and routing, optional design, implementation and verification, with a conditional independent review and correction path.
-- **Project Delivery** (`project-delivery@11`) shows requirements, optional human clarification and design, a verified core slice with independent review, MVP completion and final review.
+- **Task Delivery** (`task-delivery@11`) shows scope and routing, optional design, implementation and verification, with a conditional independent review and correction path.
+- **Project Delivery** (`project-delivery@12`) shows requirements, optional human clarification and design, a verified core slice with independent review, MVP completion and final review.
 - **Design Studio** (illustrative draft based on `design-studio@4`) shows target inspection, distinct pitches, synthesis, votes on the same revision, clarification when consensus stalls, one canvas writer and independent rendered review. The draft bounds correction explicitly. Each template simplifies script behavior and does not mirror dynamic routing, retries or scheduling.
 
 Run `npm test`, `npm run check-designer` and `npm run check-ui` from Studio with the production build running. Check desktop dragging and mobile inspector edits, template isolation, correction bounds, round trips and import failure.

@@ -27,4 +27,4 @@ Use the shared limits for each deliverable. Compare the result to the locked bri
 
 ## Specialist choices
 
-Keep the current supervisor. Astra High is the preferred technical artist for scene construction, Opus High for artistic critique, and Gemini Neon Medium for WebGL feasibility when relevant and available. Use the shared routing rules. Give each specialist only the approved direction, relevant sources, specific question, remaining budget and allowed writes. One writer per artifact. A critic can identify a defect or recommend a change. Only the director routes corrections.
+Keep the current supervisor. GPT-6.3 Astra High is the preferred technical artist for scene construction and checks WebGL feasibility when relevant. Claude Opus 5.6 High gives the artistic critique. Use the shared routing rules. Give each specialist only the approved direction, relevant sources, specific question, remaining budget and allowed writes. One writer per artifact. A critic can identify a defect or recommend a change. Only the director routes corrections.

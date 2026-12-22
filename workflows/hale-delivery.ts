@@ -1,5 +1,5 @@
 // Usage-aware delivery workflows with cross-provider fallback routing.
-import { deliveryRouter } from "./shared/delivery-routing.ts?quota=2";
+import { deliveryRouter } from "./shared/delivery-routing.ts?quota=3";
 import { uiBuild, uiDesign, uiPlanning, uiReview } from "./shared/ui-delivery.ts";
 
 import { journeyDesign, journeyPlanning, journeyVerification } from "./shared/journey-delivery.ts";
@@ -7,7 +7,7 @@ import { operationsBuild, operationsPlanning, operationsReview } from "./shared/
 
 const { workflow, ask, stop, title, within } = T3;
 
-const Payload = Schema.Struct({ project: Schema.String, task: Schema.String, parentProviderInstanceId: Schema.String, allowFable: Schema.optional(Schema.Boolean) });
+const Payload = Schema.Struct({ project: Schema.String, task: Schema.String, parentProviderInstanceId: Schema.String });
 const TextList = Schema.Array(Schema.String);
 const Specialties = {
   engineering: Schema.Literals(["standard", "advanced", "mixed"]),
@@ -22,6 +22,7 @@ const Route = Schema.Struct({
   scope: Schema.Literals(["frontend", "backend", "full-stack"]),
   substantial: Schema.Boolean,
   visualDesign: Schema.Boolean,
+  uxFlow: Schema.Boolean,
   risk: Schema.String,
   criteria: TextList,
   baseline: Schema.String,
@@ -61,16 +62,17 @@ const Review = Schema.Struct({
   advancedFix: Schema.Boolean,
 });
 
+const Critique = Schema.Struct({ findings: TextList, summary: Schema.String, blocker: Schema.String });
 const Assessment = Schema.Struct({ summary: Schema.String, checks: TextList, blocker: Schema.String });
 const advanced = work => work.creative || work.engineering !== "standard";
 
-function reviewer(work, risk = "") {
-  if (work.critical) return "review-critical";
-  if (work.performance) return "review-neon";
-  if (work.creative) return "review-astra";
-  if (advanced(work)) return "review-engineering";
+function reviewer(work, { risk = "", visual = false } = {}) {
+  if (work.critical) return "review-risk";
+  if (work.performance) return "review-performance";
+  if (work.creative || visual) return "review-visual";
+  if (advanced(work)) return "review-risk";
   if (work.crossSystem) return "review-systems";
-  return risk.trim() ? "review-opus-high" : "review-opus";
+  return risk.trim() ? "review-risk" : "review-standard";
 }
 
 function* assess(router, project, name, role, context, instructions) {
@@ -86,8 +88,30 @@ function* prepare(router, project, work, context) {
   if (work.critical) context = brief(context, yield* assess(router, project, "architecture-assessment",
     "escalate", context, "Resolve the consequential engineering decision. Check integrity, migration, concurrency and recovery where relevant."));
   if (work.performance || work.crossSystem) context = brief(context, yield* assess(router, project,
-    "systems-baseline", "diagnose", context, "Map dependencies and regression risks. For performance, measure the baseline, isolate bottlenecks and define a repeatable benchmark. For greenfield work define a target and measure the first working slice."));
+    "systems-baseline", work.performance ? "diagnose" : "map", context, "Map dependencies and regression risks. For performance, measure the baseline, isolate bottlenecks and define a repeatable benchmark. For greenfield work define a target and measure the first working slice."));
   return context;
+}
+
+// Opus defines flows and checks the result. Astra owns the visual direction and its revision.
+function* shapeUi(router, project, name, context, instructions, { creative, uxFlow }) {
+  if (uxFlow) {
+    const flows = yield* router.stage(name + "-flows", project, "ux", Design, brief(context, journeyDesign,
+      "Define the UX flows and information architecture only: screens, steps, navigation, states and recovery. Leave visual direction to the designer and files untouched."));
+    if (flows.value.blocker.trim()) return flows.value;
+    context = brief(context, section("UX flows and information architecture", flows.value));
+  }
+  const role = creative ? "prototype" : "design";
+  const draft = yield* router.stage(name, project, role, Design, brief(context, instructions));
+  if (creative || draft.value.blocker.trim()) return draft.value;
+  const critique = yield* router.stage(name + "-critique", project, "critique", Critique, brief(
+    context, section("Proposed design", draft.value),
+    "Critique this design once, read-only. Check usability, missing states, accessibility and fit to the brief and references. Return only findings that should change the design, each with its evidence. Leave findings empty if it is ready."),
+    { excludedFamilies: [draft.family] });
+  if (critique.value.blocker.trim()) return { ...draft.value, blocker: critique.value.blocker };
+  if (!critique.value.findings.some(finding => finding.trim())) return draft.value;
+  return (yield* router.continueOrFallback(name + "-revision", project, draft, role, Design, brief(
+    context, instructions, section("Current design", draft.value), section("Critique", critique.value),
+    "Revise the design once. Address each valid finding and explain any you reject in summary. Return the complete updated handoff."))).value;
 }
 
 const guardrails = [
@@ -116,11 +140,11 @@ function* verifyWithReview(router, project, reviewRole, context, initial, review
     "Set recurring only for the same underlying defect surviving the previous fix. Set advancedFix for findings requiring advanced engineering or creative work. Return empty renderedEvidence for backend-only work.",
     ...(performance ? ["Repeat the benchmark under the original conditions and report measured before/after or target comparison. Block if unavailable."] : []),
     ...(reviewUi ? [uiReview, "Personally open the current running UI on every pass. Walk changed interactions at affected desktop/mobile sizes, inspect screenshots against references and inspect recordings or sampled frames for motion. For 3D check cameras, lighting, materials, clipping, controls and frame performance. Record viewport, actions, results and artifact references in renderedEvidence. Block if unable to inspect."] : []),
+    "Confirm each finding against the actual code or running behavior before reporting it. Give its impact and a reproduction or exact evidence, and omit speculative or purely stylistic comments.",
     "Flag a dependency, layer or scope expansion only when you can identify the concrete cost and a simpler way to meet the same criterion. Return actionable findings with file or route evidence and checks actually run. Use changes-requested for fixable findings, and blocked if sufficient verification is impossible due to an external dependency.",
   ];
 
   let currentBuild = initial;
-  if (reviewRole === "review-opus" && initial.family !== "codex") reviewRole = "review-astra";
   let currentReview = yield* router.stage(
     prefix + "independent-review",
     project,
@@ -165,7 +189,7 @@ function* verifyWithReview(router, project, reviewRole, context, initial, review
         journeyVerification,
         operationsBuild,
         ...(reviewUi ? [uiBuild] : []),
-        "Fix confirmed findings with focused changes. Rerun affected checks and return the full updated reproduction and handoff.",
+        "Confirm each finding against the code or a reproduction before changing anything. Fix confirmed findings with focused changes. Leave the code alone for a false alarm and record the evidence in limitations for the reviewer to recheck. Rerun affected checks and return the full updated reproduction and handoff.",
       ),
       {
         forceAlternate: true,
@@ -185,7 +209,7 @@ function* verifyWithReview(router, project, reviewRole, context, initial, review
         ...reviewPrompt,
         section("Previous findings", review),
         section("Updated implementation and reproduction", fixed.value),
-        "Verify the fixes against the current checkout and check for regressions they could have introduced.",
+        "Verify the fixes against the current checkout. Weigh recorded evidence for disputed findings and withdraw any that do not hold. Also check for regressions they could have introduced.",
       ),
       {
         preferredModel: currentReview.model,
@@ -197,24 +221,22 @@ function* verifyWithReview(router, project, reviewRole, context, initial, review
 }
 
 function* deliverTask(project, context, router) {
-  const route = yield* router.stage("inspect-and-route", project, "routine", Route, brief(
+  const route = yield* router.stage("inspect-and-route", project, "plan", Route, brief(
     context,
     journeyPlanning,
     operationsPlanning,
     classify,
-    "Inspect the relevant code and working tree read-only. Classify actual impact as frontend, backend, or full-stack. Mark substantial for cross-layer contracts, multi-flow work or a meaningful architectural decision. Use visualDesign for a new flow or control, redesign, or materially different layout, responsive behavior, motion or interaction. Keep routine edits that follow an existing pattern on the short path. Identify specific risks such as authorization, data migration, retries, compatibility or release recovery, or return an empty risk string. Capture acceptance criteria, a real reproduction or baseline and the smallest viable edit. For an affected journey, use baseline for its entry and starting context, criteria for the observed outcome and recovery, and approach for relevant handoffs. Compare two practical shapes only for a meaningful design decision.",
+    "Inspect the relevant code and working tree read-only. Classify actual impact as frontend, backend, or full-stack. Mark substantial for cross-layer contracts, multi-flow work or a meaningful architectural decision. Use visualDesign for a new flow or control, redesign, or materially different layout, responsive behavior, motion or interaction. Set uxFlow only when the change adds or restructures a multi-step flow, navigation or information architecture. Keep routine edits that follow an existing pattern on the short path. Identify specific risks such as authorization, data migration, retries, compatibility or release recovery, or return an empty risk string. Capture acceptance criteria, a real reproduction or baseline and the smallest viable edit. For an affected journey, use baseline for its entry and starting context, criteria for the observed outcome and recovery, and approach for relevant handoffs. Compare two practical shapes only for a meaningful design decision.",
   ));
   const task = route.value;
   const routed = yield* prepare(router, project, task, brief(context, section("Scope and acceptance evidence", task)));
-  const designRun = (task.visualDesign || task.creative) && task.scope !== "backend"
-    ? yield* router.stage("shape-ui-change", project, task.creative ? "prototype" : "design", Design, brief(
-        routed,
+  const design = (task.visualDesign || task.creative || task.uxFlow) && task.scope !== "backend"
+    ? yield* shapeUi(router, project, "shape-ui-change", routed, brief(
         "Inspect the closest existing rendered flow and the supplied references. Keep the handoff scoped to the change and leave files untouched. Return artifactPaths only for existing references or artifacts.",
         uiDesign,
         journeyDesign,
-      ))
+      ), task)
     : null;
-  const design = designRun?.value ?? null;
   if (design?.blocker.trim()) return yield* stop(`Design blocked: ${design.blocker}`);
 
   const buildContext = brief(routed, ...(design ? [section("UI design handoff", design)] : []));
@@ -225,19 +247,12 @@ function* deliverTask(project, context, router) {
     ...(task.scope !== "backend" ? [uiBuild] : []),
     "Implement and verify the scoped task. For backend work, verify the normal boundary and relevant failure paths with real local dependencies or the project's test harness. For full-stack work, exercise the journey through both layers and verify any persistence or contract change. Check that nearby behavior still works.",
   );
-  const build = task.substantial || advanced(task)
-    ? yield* router.stage("implement-and-verify", project, advanced(task) ? "advanced" : "implement", Build, implementation, {
-        avoidFamily: designRun ? designRun.family : null,
-      })
-    : yield* router.continueOrFallback("implement-and-verify", project, route, "implement", Build, implementation, {
-        forceAlternate: route.family !== "codex",
-        avoidFamily: designRun ? designRun.family : null,
-      });
+  const build = yield* router.stage("implement-and-verify", project, advanced(task) ? "advanced" : "implement", Build, implementation);
   const blocker = verificationBlocker(build.value);
   if (blocker) return yield* stop(`Task verification blocked: ${blocker}`);
 
-  if (advanced(task) || task.critical || task.performance || task.crossSystem || task.substantial || task.scope === "full-stack" || task.visualDesign || task.risk.trim()) {
-    return yield* verifyWithReview(router, project, reviewer(task, task.risk), buildContext, build, task.scope !== "backend", "", task.performance);
+  if (advanced(task) || task.critical || task.performance || task.crossSystem || task.substantial || task.scope === "full-stack" || task.visualDesign || task.uxFlow || task.risk.trim()) {
+    return yield* verifyWithReview(router, project, reviewer(task, { risk: task.risk, visual: (task.visualDesign || task.uxFlow) && task.scope !== "backend" }), buildContext, build, task.scope !== "backend", "", task.performance);
   }
   return { build: build.value, fallbacks: router.fallbacks() };
 }
@@ -284,16 +299,14 @@ function* deliverProject(project, context, router) {
   }
 
   const planned = yield* prepare(router, project, plan, brief(context, section("Requirements and technical plan", plan)));
-  const designRun = plan.hasUi
-    ? yield* router.stage("design-primary-journeys", project, plan.creative && plan.engineering !== "mixed" ? "prototype" : "design", Design, brief(
-        planned,
+  const design = plan.hasUi
+    ? yield* shapeUi(router, project, "design-primary-journeys", planned, brief(
         "Read both planning documents and translate the requirements into UI design artifacts. Create an inspectable visual design or prototype for the primary journeys and a concise design handoff. Use existing design files/tools and references when available. Otherwise create a standalone local prototype that can be opened without an app stack, plus repo-local handoff notes.",
         uiDesign,
         journeyDesign,
         "Use realistic content and include the primary journey from entry to outcome. Check the design at target viewport sizes and link screen or flow decisions to acceptance IDs. Keep prototype code outside production app code.",
-      ))
+      ), { creative: plan.creative && plan.engineering !== "mixed", uxFlow: true })
     : null;
-  const design = designRun?.value ?? null;
   if (design?.blocker.trim()) return yield* stop(`UI design blocked: ${design.blocker}`);
   if (design && design.artifactPaths.length === 0) return yield* stop("UI design needs an inspectable artifact.");
 
@@ -320,12 +333,11 @@ function* deliverProject(project, context, router) {
       mixed ? "Include the advanced component and its real integration in this slice. Leave routine expansion to the next builder." : "",
       "Read the referenced artifacts and confirm they are usable before implementing. Build and verify the simplest running end-to-end slice of the primary journey through its actual entry point, including the real data path, schema/fixtures, and key loading/empty/error states when required. Leave the working slice cleanly in the checkout so the next stage can expand it to the full MVP.",
     ),
-    { avoidFamily: designRun ? designRun.family : null },
   );
   const coreBlocker = verificationBlocker(coreSlice.value);
   if (coreBlocker) return yield* stop(`Core slice verification blocked: ${coreBlocker}`);
 
-  const slice = yield* verifyWithReview(router, project, reviewer(plan),
+  const slice = yield* verifyWithReview(router, project, reviewer(plan, { visual: plan.hasUi }),
     brief(spec, "Assess only the representative slice before expansion. Inspect its running behavior and diff. Check the plan, interfaces and architecture. For performance record first-slice measurements."),
     coreSlice, plan.hasUi, "slice-");
   spec = brief(spec, section("Accepted slice", slice.build), section("Slice assessment", slice.review));
@@ -350,16 +362,16 @@ function* deliverProject(project, context, router) {
   const blocker = verificationBlocker(build.value);
   if (blocker) return yield* stop(`App verification blocked: ${blocker}`);
 
-  const release = yield* verifyWithReview(router, project, reviewer(plan), spec, build, plan.hasUi, "", plan.performance);
+  const release = yield* verifyWithReview(router, project, reviewer(plan, { visual: plan.hasUi }), spec, build, plan.hasUi, "", plan.performance);
   return { ...release, plan, design, sliceReview: slice.review };
 }
 
 function delivery(name, version, execute) {
-  return workflow(name, { version, payload: Payload }, Effect.fn(function* ({ project, task, parentProviderInstanceId, allowFable }, run) {
+  return workflow(name, { version, payload: Payload }, Effect.fn(function* ({ project, task, parentProviderInstanceId }, run) {
     if (!project.trim() || !task.trim()) return yield* stop("Provide a T3 project ID or absolute folder path and a brief.");
     yield* title(task.trim());
     const context = brief(section("User brief and references", task), guardrails);
-    const router = deliveryRouter(run.id, parentProviderInstanceId, allowFable);
+    const router = deliveryRouter(run.id, parentProviderInstanceId);
     return yield* within("hale-delivery-checkout", { limit: 1 }, Effect.gen(function* () {
       return yield* execute(project, context, router);
     }));
@@ -367,6 +379,6 @@ function delivery(name, version, execute) {
 }
 
 export default [
-  delivery("task-delivery", 10, deliverTask),
-  delivery("project-delivery", 11, deliverProject),
+  delivery("task-delivery", 11, deliverTask),
+  delivery("project-delivery", 12, deliverProject),
 ];

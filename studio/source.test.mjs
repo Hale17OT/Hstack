@@ -336,6 +336,24 @@ test("reports a Neon vote below the requested minimum", (t) => {
   assert.equal(vote.summary, "Below target r1 (8/10)");
 });
 
+test("shows the Opus version each Design Studio version used", (t) => {
+  const path = fixture(t);
+  seed(path, ({ run, step }) => {
+    for (const version of [6, 7]) {
+      run(`v${version}`, "design-studio", version);
+      step(`v${version}`, "vote-opus-r1", {
+        approve: true, score: 8, revision: "r1", changes: "",
+      });
+    }
+  });
+  const steps = Object.fromEntries(
+    readRuns(path).runs.map((r) => [r.id, r.steps[0]]),
+  );
+  assert.equal(steps.v6.model, "claude-opus-5-5");
+  assert.equal(steps.v7.model, "claude-opus-5-6");
+  assert.equal(steps.v7.summary, "Approved r1 (8/10)");
+});
+
 test("reads design votes and rendered reviews when optional projections are unavailable", (t) => {
   const path = fixture(t);
   seed(path, ({ db, run, step }) => {

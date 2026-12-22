@@ -241,6 +241,7 @@ test("ambiguous and unsupported graphs fail before titles, questions, probes or 
     [project, d => { edge(d, "mvp", "next").target = "slice"; }, /cycle/],
     [project, d => { node(d, "release-review").limit = 11; }, /limit/],
     [project, d => { node(d, "release-review").model = "claude-fable-5-2"; }, /model/],
+    [project, d => { node(d, "design").model = "claude-opus-5-5"; }, /model/],
     [project, d => { node(d, "release-review").account = "parent"; }, /account/],
     [project, d => { node(d, "design").effort = "low"; }, /effort/],
     [project, d => { edge(d, "slice-review", "changes").target = "design"; }, /required earlier/],
@@ -291,7 +292,7 @@ test("known aliases choose their own effort keys and accept a snapshot without l
   const draft = structuredClone(task);
   for (const step of draft.nodes) { delete step.x; delete step.y; }
   Object.assign(node(draft, "route"), { model: "gemini-4-neon", account: "auto" });
-  node(draft, "design").account = "antigravity";
+  Object.assign(node(draft, "design"), { model: "claude-opus-5-5", account: "antigravity" });
   node(draft, "build").effort = "low";
   await simulate(draft, ["yes", "no"]);
   assert.deepEqual(agents().map(e => e.model), [

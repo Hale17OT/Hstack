@@ -7,7 +7,8 @@ const routes = {
 const models = new Map([
   ["gpt-6.2-sol", "sol"],
   ["gpt-6.3-astra", "astra"],
-  ["claude-opus-5-5", "opus"],
+  ["claude-opus-5-6", "opus"],
+  ["claude-opus-5-5", "opus"], // Antigravity only
   ["gemini-4-neon", "neon"],
 ]);
 
@@ -24,7 +25,7 @@ export function modelKey({ model, account, effort }) {
   if (family === "sol" || family === "astra") return account === "auto" ? "codex" : null;
   if (effort === "low") return null;
   const suffix = effort === "high" ? "High" : "Medium";
-  if (family === "opus" && account === "antigravity") return "opusAntigravity" + suffix;
+  if (model === "claude-opus-5-5") return account === "antigravity" ? "opusAntigravity" + suffix : null;
   if (account !== "auto" && account !== (family === "opus" ? "claudeAgent" : "antigravity")) return null;
   return family + suffix;
 }

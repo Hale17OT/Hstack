@@ -97,7 +97,7 @@ function Inspector({ draft, node, select, edit, remove, connect, disconnect }) {
                 {[
                   "gpt-6.2-sol",
                   "gpt-6.3-astra",
-                  "claude-opus-5-5",
+                  "claude-opus-5-6",
                   "gemini-4-neon",
                 ].map((m) => (
                   <option key={m} value={m} />
