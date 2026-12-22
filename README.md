@@ -1,6 +1,6 @@
 # Hstack
 
-Five interactive skills and companion scripted [T3 Code](https://t3.codes/) workflows for implementation, delivery, design, visual production and Git history reconstruction.
+Six interactive skills and companion scripted [T3 Code](https://t3.codes/) workflows for implementation, delivery, design, visual production, Git history and pull requests.
 
 | Skill | When to use it | What it checks |
 | --- | --- | --- |
@@ -9,6 +9,9 @@ Five interactive skills and companion scripted [T3 Code](https://t3.codes/) work
 | [Design Studio](skills/design-studio/SKILL.md) v7 | A new design or redesign in Penpot or Figma | Agreement on one proposal, one canvas writer and independent visual inspection |
 | [Creative Studio](skills/creative-studio/SKILL.md) v1 | Concept art, storyboards and 3D environments | User selection, composition, asset provenance and production handoff |
 | [Commit Catchup](skills/commit-catchup/SKILL.md) | Split accumulated edits into chronological local commits | Intermediate dependencies, both timestamps, planned paths and final tree |
+| [PR Delivery](skills/pr-delivery/SKILL.md) | Prepare, open, review, update or merge a GitHub PR | Branch direction, contribution rules, checks and merge strategy |
+
+Use `$pr-delivery preview` to inspect the proposed PR without publishing. Try `$pr-delivery open a release PR from dev into main and leave it for me` or `$pr-delivery submit this fix from my fork for maintainer review`. Opening a PR leaves it open unless you also request a merge.
 
 Use `$commit-catchup preview` for a read-only plan or `$commit-catchup` for local commits. Include an explicit destination such as `push to origin/dev only` to publish. This interactive skill includes a Python audit helper.
 
