@@ -19,3 +19,4 @@ with tempfile.TemporaryDirectory() as directory:
         subprocess.run(["node", skills / skill / "scripts" / script], env=env, check=True)
     subprocess.run([sys.executable, root / "tests/studio_budget.py", skills / "studio-core/budget.py"], check=True)
     subprocess.run([sys.executable, root / "tests/commit_catchup.py", skills / "commit-catchup/scripts/audit.py"], check=True)
+    subprocess.run([sys.executable, root / "tests/pr_risk_scan.py", skills / "pr-delivery/scripts/risk_scan.py"], check=True)
