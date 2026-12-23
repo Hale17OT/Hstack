@@ -2,9 +2,13 @@
 
 A local operator can follow Task Delivery, Project Delivery and Design Studio runs and direct T3 delegation without intervening in execution.
 
-- Browse the newest 100 scripted runs alongside all live thread runs and the newest 100 finished thread runs. Show live runs first and allow loading older finished thread history in increments of 100. Search names or IDs, filter by source and status, group by project or thread and open history at the first recorded milestone.
+- Browse the newest 100 scripted runs alongside all live thread runs and the newest 100 finished thread runs. Show live runs first and allow loading older finished thread history in increments of 100. Search run, agent and failure text, filter by project, workflow, model and outcome, and group by day, project or conversation. Open a run at its latest state.
 - Explain inferred skill matches, show recorded parent and child relationships and link to their T3 conversations when an environment is available. Keep discussion alone out of execution history.
-- Inspect a step from the live canvas or an equivalent list. Identify recorded outcomes, retries, fallback candidates, vote revisions, models and effort when available.
+- Open on what needs the operator: unanswered agent questions, approvals and sign-ins, paused scripts, and recent failures that can be dismissed. Name accounts whose latest recorded attempt hit a usage limit.
+- Compare models and accounts by delegated agents, recorded time, kind of work, failures and most common reason over a chosen period. State where the loaded history starts.
+- Show conversation, delegation and Designer step titles in the local browser with a control that hides them. Never include titles, accounts or quota in an export.
+- Report failures in a fixed vocabulary. Never send raw provider errors, prompts or replies to the browser.
+- Inspect a step from the tracks, the map or an equivalent list. Identify recorded outcomes, retries, fallback candidates, vote revisions, models and effort when available.
 - Replay start and end milestones, return to latest, and download a self-contained HTML timeline. Label inferred ordering. Keep replay separate from workflow execution.
 - Distinguish historical five-hour and weekly quota readings from a fresh, explicitly requested account check. Show missing readings as unavailable.
 - Support keyboard navigation and narrow screens. Provide isolated examples for parallel work, correction, voting, fallback and failure.

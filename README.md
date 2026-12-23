@@ -33,13 +33,22 @@ npm ci
 npm start
 ```
 
-Open [Studio](http://127.0.0.1:4317/) or [explore sample runs](http://127.0.0.1:4317/?demo). Select a run to inspect its graph and agent steps. History opens the full recorded graph. Press Play to replay from the first event or drag the timeline to inspect a specific moment. The download icon exports the full timeline as offline HTML. Usage shows the latest saved routing snapshot. **Check current usage** runs the configured local Codex probes on demand.
+Open [Studio](http://127.0.0.1:4317/) or [explore sample runs](http://127.0.0.1:4317/?demo).
 
-Studio reads the newest 100 scripted Hstack runs plus older active or paused workflows, all live thread runs and the newest 100 finished thread runs in `~/.t3/userdata/statev2.sqlite`. Thread runs include interactive skill activity and direct agent delegations. Live runs appear first, including turns whose child agents are still active. Expand History to load 100 more finished thread runs at a time. In **Overview** or **History**, choose a source, search a project or thread ID, or group results by project or thread. Open a thread run to see the evidence for its classification. **Open in T3** requires T3 desktop and the matching `environment-id` file beside the database.
+- **Now** answers what is running and what needs you: agents waiting for an answer, approval or sign-in, runs that failed in the last three days, and accounts whose latest recorded attempt hit a usage limit. Dismiss a failure to clear it.
+- **Runs** lists every loaded run. Search run names, agent names and failure reasons, filter by project, workflow, model or outcome, and group by day, project or conversation. Press `/` to search. **Load older runs** adds 100 finished thread runs at a time.
+- **Models** shows which models did the work, what kind of work each one got, how often it failed and why, and the same per account. **Check accounts now** asks each enabled Codex account for its remaining allowance.
+- **Designer** drafts workflows.
+
+Color always means a model or an outcome. Long gaps with no recorded work are compressed on tracks.
+
+Studio reads the newest 100 scripted Hstack runs plus older active or paused workflows, all live thread runs and the newest 100 finished thread runs in `~/.t3/userdata/statev2.sqlite`. Thread runs include interactive skill activity and direct agent delegations. Live runs appear first, including turns whose child agents are still active. Open a thread run to see the evidence for its classification. **Open in T3** requires T3 desktop and the matching `environment-id` file beside the database.
 
 Set `T3CODE_HOME` for a custom T3 home, `HSTACK_DB` for another T3 database or `PORT` for a different loopback port. Use the numeric loopback URL printed at startup. The sample page works without T3.
 
-Replay uses retained timestamps. Thread graphs group explicitly linked turns before pagination. Gray edges show delegation and blue edges show a return from a child or a resumed turn. Separate user requests stay separate even in the same thread. Scripted workflow connections infer ordering from timing. Missing results stay unknown. Local project names and environment, thread, run, step and provider identifiers are visible. Use Studio on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
+Replay uses retained timestamps. Thread graphs group explicitly linked turns before pagination. Thin edges show delegation and heavy edges continue the conversation. Separate user requests stay separate even in the same thread. Scripted workflow connections infer ordering from timing. Missing results stay unknown.
+
+Conversation titles, delegation titles, Designer step names, project names, account display names and environment, thread, run, step and provider identifiers are visible in the browser. Titles can quote what you asked for. **Hide titles** replaces them with generic names on screen, for example before sharing it. Exports always leave out titles, accounts and quota. Prompts, replies and raw provider errors never leave the server. Use Studio on a trusted machine and keep it on loopback. See [architecture](docs/architecture.md) and [requirements](docs/requirements.md).
 
 ### Run a workflow
 
@@ -56,19 +65,21 @@ Use a free port or stop the earlier viewer first. `HSTACK_DB` overrides are refu
 
 - **Run workflow** starts one of the three installed delivery or design scripts. Design Studio also requires a tool, authorized destination and writer. **Run** in Designer sends the current graph, including unsaved edits, to the separate interpreter. An illustrative template runs its own graph, with different behavior from the registered script.
 - Select a project and enter the task. Review the root, supervisor and any imported instructions before **Start run**. Agents may edit files and consume provider quota. Keep secrets out of inputs. T3 retains them and the local CLI receives them as arguments.
-- For a no-agent example, connect Start to Approval, route approve and reject to separate End steps, and enter "Review the release checklist". On the live Canvas, open **Manage** to answer or cancel. Check the project for partial edits before retrying a paused step. Cancellation leaves completed work intact. Stopped and completed runs are terminal.
+- For a no-agent example, connect Start to Approval, route approve and reject to separate End steps, and enter "Review the release checklist". Open the run and choose **Manage** to answer or cancel. Check the project for partial edits before retrying a paused step. Cancellation leaves completed work intact. Stopped and completed runs are terminal.
 - After a lost response, reopen the launch dialog in the same tab and choose **Find earlier run**. Retry only with identical inputs. If you closed the tab, lost browser storage or switched environments, check T3 history before starting again.
 
 Designer supports the template models and automatically routed GPT accounts. Use **auto** with medium or high effort. Decisions and approvals ask a person. Parallel legs must be independent chains of planning agents converging on one join. Review corrections return to an earlier sequential agent. Long inputs can exceed the CLI limit even when a draft fits browser storage. See [architecture](docs/architecture.md) for limits and test setup.
 
 ### Explore an execution
 
-In the sample history, open **Task Delivery** under the Skill filter. The five main turns include two parallel assignments, a review, a correction and a recheck.
+In the samples, open **Runs** and choose **Billing screens and API**. Its turns include two parallel assignments, a review, a correction and a recheck.
 
-- **Execution** shows individual steps. Use the chevrons to fold branches. Select a step and choose **Focus path** to highlight its ancestors and descendants. Toggle **Focus** to clear the highlight. On large desktop graphs, drag the minimap or focus it and use the arrow keys.
-- **Stages** groups a T3 conversation by recorded turn. Scripted workflows use inferred stages. Expand a card to inspect individual steps.
-- **Timeline** lines up parallel work, review decisions, failures and recovery attempts. Select a bar to inspect a step. The tables sum recorded step durations, so simultaneous work can add up to more than the elapsed time. Routing plans and unverified selections do not establish which model actually ran.
-- **Replay from here** starts at the selected step's first event. Choose 1×, 2× or 4× to change the event rate. Use **Latest** to return to the current snapshot. On phones the three views are under **Graph**.
+- **Tracks** gives each agent a row on a shared clock. Fold a turn to hide its agents. Select a track for its model, effort, account, outcome and failure reason.
+- **Map** shows who delegated to whom. **Group by turn** or **Group by stage** condenses it. Select a step and turn on **Highlight path** to follow its ancestors and descendants. On large desktop maps, drag the minimap or focus it and use the arrow keys.
+- **Reviews** lists review rounds, corrections, failures and what followed them.
+- **Breakdown** sums recorded step time by model, effort and account. Simultaneous work can add up to more than the elapsed time. Routing plans and unverified selections do not establish which model actually ran.
+- **Replay** steps through recorded events and hides anything that had not happened yet. **Replay from here** starts at the selected step. Use **Latest** to return to the current state.
+- **Export** downloads the timeline as one offline HTML file.
 
 Run `npm test` in `studio` for disposable SQLite and streaming checks. With Studio running, use `npx playwright install chromium` then `npm run check-ui` for desktop and mobile sample journeys. You can also set `BROWSER_CHANNEL=msedge` to use installed Edge.
 
