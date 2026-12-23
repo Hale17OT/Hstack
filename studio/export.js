@@ -1,4 +1,4 @@
-import { modelName } from "./ui";
+import { modelName } from "./models.js";
 export function exportRun(run) {
   const page = document.implementation.createHTMLDocument(
     "Hstack Studio · " + run.title,
@@ -38,7 +38,7 @@ export function exportRun(run) {
     append(
       panel,
       "p",
-      [s.start, s.end, modelName(s), s.effort, s.summary]
+      [s.start, s.end, modelName(s), s.effort, s.failure, s.summary]
         .filter(Boolean)
         .join(" · "),
     );

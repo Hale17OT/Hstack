@@ -1,41 +1,66 @@
 .graph-card {
   width: 218px;
-  border-radius: 11px;
-  background: white;
-  box-shadow: 0 3px 6px #2439610d;
+  border-radius: 8px;
+  background: var(--surface);
   pointer-events: auto;
 }
 .graph-card .node {
+  position: relative;
+  display: flex;
+  align-items: center;
   width: 100%;
   height: 84px;
-  padding: 7px 10px;
-  gap: 8px;
-  box-shadow: none;
+  padding: 7px 10px 7px 16px;
+  gap: 9px;
+  border: 1px solid var(--control);
+  border-radius: inherit;
+}
+/* The model shows as a strip, matching the colour of its track. */
+.graph-card .node[data-model]::before {
+  content: "";
+  position: absolute;
+  inset: 6px auto 6px 5px;
+  width: 5px;
+  border-radius: 2px;
+  background: var(--hue);
+}
+.graph-card .node:hover {
+  background: var(--raised);
 }
 .graph-card .node[data-status="failed"]:not(.chosen) {
-  border-color: #ce7f7e;
-  background: #fffafa;
+  border-color: var(--bad);
 }
 .graph-card .node[data-status="failed"] .card-status {
-  color: #b53132;
+  color: var(--bad);
 }
 .graph-card .node[data-status="running"]:not(.chosen) {
-  border-color: #778ef1;
+  border-color: var(--ink);
 }
 .graph-card .node.chosen {
-  border-color: var(--blue);
-  box-shadow: 0 0 0 3px #445fe62a;
+  border-color: var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 .graph-card span {
   flex: 1;
   min-width: 0;
 }
 .graph-card small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
-  margin-top: 3px;
+  font-stretch: 90%;
+  color: var(--mute);
 }
 .graph-card .node strong {
-  font-size: 14px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.2;
+  font-stretch: 92%;
 }
 .graph-card .node > svg {
   flex: none;
@@ -50,36 +75,59 @@
   height: 44px;
   width: 38px;
   padding: 0;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   border-left: 1px solid var(--line);
-  border-radius: 0;
-  color: var(--blue);
-  background-color: transparent;
 }
 .graph-card .fold:hover {
-  background-color: #eef1ff;
+  background-color: var(--wash);
 }
 .graph-card.compact .node strong {
-  font-size: 26px;
+  font-size: 24px;
   line-height: 1.1;
   white-space: normal;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.graph-card.compact .node small {
+.graph-card.compact .node :is(small, strong + small) {
   display: none;
 }
 .graph-card.compact .node {
   gap: 4px;
-  padding-left: 5px;
+  padding-left: 14px;
 }
 .graph-card.compact .node > .mark {
   width: 20px;
   height: 20px;
 }
+.graph {
+  flex: 1;
+  min-height: 420px;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  background: var(--ground);
+}
+.graph .hint {
+  padding: 8px 130px 8px 28px;
+  background: var(--surface);
+  color: var(--mute);
+  font-size: 13px;
+}
 .graph .react-flow {
-  height: calc(100% - 20px) !important;
+  flex: 1;
+  height: auto !important;
+  min-height: 0;
+  --xy-background-color: var(--ground);
+  --xy-minimap-background-color: var(--surface);
+  --xy-minimap-mask-background-color: var(--wash);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--raised);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-attribution-background-color: transparent;
   overflow: visible !important;
 }
 .graph .react-flow__renderer {
@@ -104,11 +152,10 @@
   width: 20px;
   height: 20px;
 }
-.graph-card.detail small {
-  margin-top: 1px;
-  font-size: 11px;
-}
 .graph-card .nested-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   height: 44px;
   text-align: left;
@@ -137,15 +184,19 @@
   bottom: 44px;
   width: 152px;
   height: 86px;
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 3px 8px #24396110;
+  box-shadow: 0 0 0 1px var(--control);
   border-radius: 6px;
   overflow: hidden;
   outline-offset: 2px;
 }
 .graph-map .react-flow__minimap {
   margin: 0;
+}
+.graph .react-flow__controls {
+  overflow: hidden;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  background: var(--surface);
 }
 .graph .react-flow__controls-button svg {
   fill: currentColor;
@@ -154,6 +205,12 @@
   fill: none;
 }
 @media (max-width: 900px) {
+  .graph {
+    min-height: 62dvh;
+  }
+  .graph .hint {
+    padding: 8px 110px 8px 16px;
+  }
   .graph .graph-map {
     display: none;
   }
@@ -172,7 +229,7 @@
 }
 @keyframes card-beat {
   to {
-    box-shadow: 0 0 0 4px #445fe625;
+    box-shadow: 0 0 0 4px var(--wash);
   }
 }
 @keyframes edge-beat {

@@ -12,36 +12,25 @@ import {
 } from "@xyflow/react";
 import { ChevronDown, ChevronRight, Maximize } from "lucide-react";
 import ELK from "elkjs/lib/elk.bundled.js";
-import { Mark, modelName } from "./ui";
+import { Mark, statusName, useAccountName } from "./ui.jsx";
+import { family, modelName } from "./models.js";
+import { stepName } from "./summary.js";
+import { duration } from "./format.js";
 import { graphModel, cardWidth, cardHeight, rowHeight } from "./graphModel";
 import { bounds, fanout, viewport, follow } from "./graphLayout";
 import "./graph.css";
 
 const elk = new ELK();
-const colors = {
-  completed: "#168060",
-  done: "#168060",
-  running: "#344ed2",
-  failed: "#b53132",
-};
-const edgeColors = {
-  continuation: "#365de8",
-  delegation: "#687c9e",
-  correction: "#af6725",
-  order: "#8595b0",
-};
+const lineColor = "var(--edge)";
+const failedColor = "var(--bad)";
 
 function details(step) {
-  const seconds = Math.round(
-    (Date.parse(step.end) - Date.parse(step.start)) / 1000,
-  );
-  const duration =
-    seconds >= 0
-      ? seconds < 60
-        ? seconds + "s"
-        : Math.floor(seconds / 60) + "m " + (seconds % 60) + "s"
-      : null;
-  return [step.status, duration, step.account].filter(Boolean).join(" · ");
+  return [
+    statusName(step.status),
+    step.end && duration(Date.parse(step.end) - Date.parse(step.start)),
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function summary(members) {
@@ -51,12 +40,13 @@ function summary(members) {
   return [...counts]
     .sort(([a], [b]) => Number(b === "failed") - Number(a === "failed"))
     .map(([state, n]) => n + " " + state)
-    .join(" · ");
+    .join(", ");
 }
 
 function Card({ data }) {
   const { group, pick, active, toggle, focus, moving } = data;
   const { id, label, members, step, status, open, canFold } = group;
+  const name = stepName(step);
   const level = useViewportStore((s) =>
     s.transform[2] < 0.58
       ? "compact"
@@ -68,10 +58,10 @@ function Card({ data }) {
   const grouped = !!label;
   const count = members.length + (members.length === 1 ? " step" : " steps");
   const expanded = open ? "Collapse" : "Expand";
-  const action =
-    expanded + (grouped ? " stage " + label : " branch " + step.label);
+  const action = expanded + (grouped ? " stage " + label : " branch " + name);
   const info = grouped || !open ? summary(members) : details(step);
-  const model = [modelName(step), step.effort].filter(Boolean).join(" · ");
+  const account = useAccountName();
+  const model = [modelName(step), step.effort].filter(Boolean).join(", ");
   const ToggleIcon = open ? ChevronDown : ChevronRight;
   return (
     <div
@@ -91,13 +81,16 @@ function Card({ data }) {
           "node " + (selected ? "chosen " : "") + (canFold ? "has-fold" : "")
         }
         data-status={status}
+        data-model={grouped || !open ? undefined : family(step.model)}
         aria-current={!grouped && active === id ? "step" : undefined}
         aria-expanded={grouped ? open : undefined}
         aria-label={grouped ? [action, count, info].join(", ") : undefined}
         title={[
-          label || step.label,
+          label || name,
           grouped ? count : model,
           info,
+          !grouped && account(step.account),
+          !grouped && step.failure,
           !grouped && step.summary,
         ]
           .filter(Boolean)
@@ -106,10 +99,12 @@ function Card({ data }) {
       >
         <Mark state={status} />
         <span>
-          <strong>{label || step.label}</strong>
+          <strong>{label || name}</strong>
           <small>{grouped || !open ? count : model}</small>
           <small className="card-status">
-            {level === "compact" && !grouped && open ? step.status : info}
+            {level === "compact" && !grouped && open
+              ? statusName(step.status)
+              : (!grouped && open && step.failure) || info}
           </small>
           {!grouped && level === "detail" && step.summary && (
             <small>{step.summary}</small>
@@ -138,11 +133,11 @@ function Card({ data }) {
             }
             aria-pressed={s.id === active}
             onClick={() => pick(s.id)}
-            title={s.label + " · " + details(s)}
+            title={stepName(s) + ", " + details(s)}
           >
             <Mark state={s.status} />
             <span>
-              <strong>{s.label}</strong>
+              <strong>{stepName(s)}</strong>
               <small>{details(s)}</small>
             </span>
           </button>
@@ -360,9 +355,11 @@ function NavigationMap({ flow, manual }) {
         zoomable
         width={152}
         height={86}
-        maskStrokeColor="#344ed2"
+        maskStrokeColor="var(--ink)"
         maskStrokeWidth={1.5}
-        nodeColor={(node) => colors[node.data.group.status] || "#af6725"}
+        nodeColor={(node) =>
+          node.data.group.status === "failed" ? failedColor : lineColor
+        }
         onClick={(_, p) => flow?.setCenter(p.x, p.y, { zoom: flow.getZoom() })}
       />
     </div>
@@ -460,7 +457,7 @@ export default function Graph({
   const edges = model.edges.map(({ id, source, target, kind, dim }) => {
     const failed = status.get(target) === "failed";
     const live = moving.has(target) && !dim;
-    const color = failed ? colors.failed : edgeColors[kind];
+    const color = failed ? failedColor : lineColor;
     return {
       id,
       source,
@@ -504,7 +501,7 @@ export default function Graph({
       minZoom={0.01}
       maxZoom={2}
     >
-      <Background gap={19} size={1.15} color="#c6cfdd" />
+      <Background gap={20} size={1.2} color="var(--line)" />
       <Controls
         orientation="horizontal"
         showInteractive={false}

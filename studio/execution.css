@@ -1,13 +1,6 @@
 .execution-trigger {
   white-space: nowrap;
 }
-.execution-bar .bar-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.execution-bar > select {
-  min-width: 0;
-}
 .execution-sheet {
   width: min(560px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);
@@ -16,12 +9,11 @@
   overscroll-behavior: contain;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: white;
-  color: inherit;
-  box-shadow: 0 20px 70px #1b23323d;
+  background: var(--surface);
+  color: var(--ink);
 }
 .execution-sheet::backdrop {
-  background: #17203372;
+  background: #0c1319a6;
 }
 .execution-sheet-inner {
   padding: 20px;
@@ -50,15 +42,20 @@
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
-.execution-sheet button:not(.primary, .execution-danger) {
-  border: 1px solid var(--line);
+.execution-sheet button {
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--control);
+  border-radius: 6px;
+  font-weight: 560;
+}
+.execution-sheet button:not(.primary, .execution-danger):hover {
+  background: var(--raised);
 }
 .execution-sheet .execution-danger {
-  background: #a62b33;
-  color: white;
-}
-.execution-sheet .execution-danger:hover {
-  background: #88212a;
+  background: var(--bad);
+  border-color: var(--bad);
+  color: var(--surface);
 }
 .execution-form,
 .execution-form label,
@@ -77,9 +74,9 @@
 .execution-form :is(input, select, textarea) {
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--line);
-  background: white;
-  border-radius: 7px;
+  border: 1px solid var(--control);
+  background: var(--surface);
+  border-radius: 6px;
   padding: 9px 11px;
   font: inherit;
   font-weight: 400;
@@ -114,18 +111,24 @@
 }
 .execution-impact,
 .execution-pending {
-  background: #eef1ff;
+  background: var(--raised);
 }
 .execution-pending {
-  flex-shrink: 0;
-  padding: 8px 16px;
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: auto;
+  padding: 10px 28px;
+  border-top: 1px solid var(--line);
 }
 .execution-sheet [role="alert"] {
-  color: #a62b33;
+  color: var(--bad);
 }
 
 @media (max-width: 900px) {
-  .execution-bar .execution-trigger,
   .execution-sheet button {
     min-height: 44px;
   }

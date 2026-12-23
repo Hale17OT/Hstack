@@ -1,5 +1,11 @@
 .designer-canvas {
-  background: #f8faff;
+  --xy-background-color: var(--ground);
+  --xy-controls-button-background-color: var(--surface);
+  --xy-controls-button-background-color-hover: var(--raised);
+  --xy-controls-button-color: var(--ink);
+  --xy-controls-button-color-hover: var(--ink);
+  --xy-controls-button-border-color: var(--line);
+  --xy-attribution-background-color: transparent;
 }
 .designer-canvas .react-flow__renderer {
   overflow: clip;
@@ -8,7 +14,7 @@
   border-radius: 12px;
 }
 .designer-stage {
-  --accent: var(--blue);
+  --accent: var(--mute);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -16,36 +22,28 @@
   gap: 3px;
   padding: 0 12px 5px;
   border-radius: inherit;
-  background: white;
-  box-shadow:
-    inset 0 0 0 1px #cbd5e5,
-    0 3px 7px #2439610d;
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--control);
 }
 .designer-stage[data-stage="start"],
 .designer-stage[data-stage="end"] {
-  --accent: #107453;
+  --accent: var(--good);
 }
 .designer-stage[data-stage="decision"],
 .designer-stage[data-stage="parallel"] {
-  --accent: #6542b2;
+  --accent: var(--ink);
 }
 .designer-stage[data-stage="approval"] {
-  --accent: #975219;
+  --accent: var(--warn);
 }
 .designer-stage:hover {
-  box-shadow:
-    inset 0 0 0 1px #879bec,
-    0 3px 8px #24396116;
+  background: var(--raised);
 }
 .selected .designer-stage {
-  background: #fcfdff;
-  box-shadow:
-    inset 0 0 0 2px var(--blue),
-    0 0 0 4px #445fe61e,
-    0 3px 9px #24396112;
+  box-shadow: 0 0 0 2.5px var(--ink);
 }
 .designer-canvas .react-flow__node-stage:focus-visible {
-  outline: 3px solid var(--blue);
+  outline: 3px solid var(--ink);
   outline-offset: 4px;
 }
 .designer-kind {
@@ -60,7 +58,12 @@
 .designer-kind svg {
   flex: none;
 }
-.designer-kind span {
+.designer-kind .swatch {
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+}
+.designer-kind > span {
   margin-left: auto;
   color: var(--mute);
   font-weight: 500;
@@ -89,25 +92,22 @@
   font-size: 15px;
 }
 .designer-stage .react-flow__handle {
-  --route: #647aa2;
+  --route: var(--edge);
   display: grid;
   place-items: center;
   padding: 0;
   width: 14px;
   height: 14px;
   border: 2px solid var(--route);
-  background: white;
+  background: var(--surface);
   color: var(--route);
   border-radius: 20px;
-  font:
-    650 12px/1 "Inter Variable",
-    system-ui,
-    sans-serif;
+  font: 620 12px/1 var(--face);
   text-transform: capitalize;
 }
 .designer-stage .react-flow__handle.source:empty {
   background: var(--route);
-  border-color: white;
+  border-color: var(--surface);
   box-shadow: 0 0 0 1px var(--route);
 }
 .designer-stage .react-flow__handle.source:not(:empty) {
@@ -122,16 +122,15 @@
 }
 .designer-stage
   .react-flow__handle:is(:hover, .clickconnecting, .connectingfrom, .valid) {
-  box-shadow: 0 0 0 4px #445fe635;
+  box-shadow: 0 0 0 4px var(--wash);
   background: var(--route);
-  color: white;
+  color: var(--surface);
 }
 .designer-canvas .react-flow__controls {
+  background: var(--surface);
   border-radius: 9px;
   overflow: hidden;
-  box-shadow:
-    0 0 0 1px var(--line),
-    0 3px 8px #24396112;
+  box-shadow: 0 0 0 1px var(--control);
 }
 .designer-canvas .react-flow__controls-button {
   width: 36px;

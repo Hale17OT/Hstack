@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildInsights, needsClock } from "./insights.js";
+import { buildInsights } from "./insights.js";
 
 const iso = (seconds) =>
   new Date(Date.UTC(2026, 0, 1) + 1000 * seconds).toISOString();
@@ -31,41 +31,7 @@ test("review loops require a visible recheck after a non-overlapping correction"
   assert.equal(loops(6).length, 0);
 });
 
-test("places overlapping steps on separate aligned lanes and reuses released lanes", () => {
-  const { timeline } = buildInsights([
-    step("after", 8, 10),
-    step("one", 0, 8),
-    step("parallel", 2, 6),
-    step("untimed", null, null),
-  ]);
-  assert.deepEqual(
-    timeline.lanes.map((lane) =>
-      lane.map(({ id, offset, width }) => [id, offset, width]),
-    ),
-    [
-      [
-        ["one", 0, 80],
-        ["after", 80, 20],
-      ],
-      [["parallel", 20, 40]],
-    ],
-  );
-  assert.deepEqual(
-    timeline.untimed.map(({ id }) => id),
-    ["untimed"],
-  );
-});
-
-test("events at the same instant remain individually reachable", () => {
-  const { timeline } = buildInsights([
-    step("instant", 1, 1),
-    step("next", 1, 2),
-  ]);
-  assert.equal(timeline.lanes.length, 2);
-  assert.equal(timeline.lanes[0][0].duration, 0);
-});
-
-test("clips replay bars and suppresses future outcome, attribution and links", () => {
+test("replay suppresses future outcome, attribution and links", () => {
   const result = buildInsights(
     [
       step("independent-review", 3, 10, {
@@ -79,36 +45,11 @@ test("clips replay bars and suppresses future outcome, attribution and links", (
     ],
     { time: iso(5) },
   );
-  const [[bar]] = result.timeline.lanes;
-  assert.equal(bar.until, Date.parse(iso(5)));
-  assert.equal(bar.duration, null);
-  assert.equal(bar.status, "running");
   assert.equal(result.reviews.length, 1);
   assert.equal(result.reviews[0].verdict, null);
   assert.equal(result.recoveries.length, 0);
   assert.equal(result.breakdowns.Model[0].source, "unavailable");
   assert.equal(result.breakdowns.Model[0].measured, 0);
-});
-
-test("extends only open work to a live clock and keeps missing durations unknown", () => {
-  const steps = [
-    step("open", 0, null, { status: "running" }),
-    step("terminal", 1, null, { status: "failed" }),
-    step("invalid", 2, 1),
-  ];
-  assert.equal(needsClock(steps), true);
-  assert.equal(needsClock(steps.slice(1)), false);
-  const { timeline } = buildInsights(steps, {
-    live: true,
-    now: Date.parse(iso(5)),
-  });
-  const bars = timeline.lanes.flat();
-  assert.equal(bars.find(({ id }) => id === "open").until, Date.parse(iso(5)));
-  assert.equal(
-    bars.find(({ id }) => id === "terminal").until,
-    Date.parse(iso(1)),
-  );
-  assert.ok(bars.every(({ duration }) => duration === null));
 });
 
 test("derives review stages and recorded revisions without filling missing rounds", () => {
@@ -238,18 +179,6 @@ test("rolls up counts and known durations by per-field provenance", () => {
   assert.deepEqual(stats("Effort", "planned"), [2, 2, 3000]);
   assert.deepEqual(stats("Effort", "unavailable"), [2, 1, 0]);
   assert.deepEqual(stats("Provider account", "thread"), [1, 1, 2000]);
-});
-
-test("running steps keep their lanes when another starts at the cursor", () => {
-  const steps = [step("parent", 0, 9), step("ui", 1, 7), step("api", 2, 6)];
-  for (const time of [iso(2), iso(3)]) {
-    assert.deepEqual(
-      buildInsights(steps, { time }).timeline.lanes.map((lane) =>
-        lane.map((bar) => bar.id),
-      ),
-      [["parent"], ["ui"], ["api"]],
-    );
-  }
 });
 
 test("scripted failures use the canvas predecessor without leaking future results", () => {

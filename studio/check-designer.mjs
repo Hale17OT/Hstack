@@ -86,7 +86,7 @@ async function checkDesigner(width) {
       // Both targets are the first available destination in this draft.
       await destination.press("ArrowDown");
     }
-    await expect(button(/^Next →/, inspector)).toContainText(label);
+    await expect(button(/^Next:/, inspector)).toContainText(label);
   }
 
   async function exportedFile() {
@@ -130,7 +130,7 @@ async function checkDesigner(width) {
     await noOverflow();
 
     if (mobile) {
-      await selected.selectOption({ label: "1 · Start" });
+      await selected.selectOption({ label: "1. Start" });
       await checkSelectedCard();
     } else {
       const start = button("Start, start");
@@ -139,7 +139,7 @@ async function checkDesigner(width) {
     }
     await expect(field("Step name")).toHaveValue("Start");
     await connect(agentId, agentName);
-    await activate(button(/^Next →/, inspector));
+    await activate(button(/^Next:/, inspector));
     await expect(field("Assignment")).toHaveValue(assignment);
     await connect(endId, endName);
     await activate(button("Checks passed"));
@@ -150,13 +150,13 @@ async function checkDesigner(width) {
 
     await activate(button("Save"));
     await expect(status).toHaveText("Saved locally");
-    await activate(button("History", page));
+    await activate(button("Runs", page));
     await page.goBack();
     await expect(workflowName).toHaveValue(savedName);
     await page.goForward();
-    await expect(button("History", page)).toHaveAttribute(
-      "aria-pressed",
-      "true",
+    await expect(button("Runs", page)).toHaveAttribute(
+      "aria-current",
+      "page",
     );
     await page.goBack();
     await expect(workflowName).toHaveValue(savedName);
@@ -168,7 +168,7 @@ async function checkDesigner(width) {
     await pane("Inspect");
     await selected.selectOption(agentId);
     await expect(field("Assignment")).toHaveValue(assignment);
-    await expect(button(/^Next →/, inspector)).toContainText(endName);
+    await expect(button(/^Next:/, inspector)).toContainText(endName);
     const savedFile = await exportedFile();
     const savedDraft = JSON.parse(savedFile);
     assert.deepEqual(

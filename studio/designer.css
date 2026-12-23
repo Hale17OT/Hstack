@@ -19,7 +19,7 @@
 }
 .wd-checks strong {
   display: block;
-  color: var(--blue);
+  color: var(--ink);
 }
 .wd [role="alert"] {
   overflow: auto;
@@ -44,6 +44,25 @@
   gap: 6px;
   padding: 9px 18px;
   border-bottom: 1px solid var(--line);
+}
+.wd button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-weight: 540;
+}
+.wd button:hover:not(:disabled, .primary, .react-flow__controls-button) {
+  background: var(--wash);
+}
+.wd-switch [aria-pressed="true"] {
+  box-shadow: inset 0 -3px var(--ink);
+}
+.wd [role="alert"] {
+  padding: 8px 18px;
+  color: var(--bad);
 }
 .wd-tools small {
   margin-right: auto;
@@ -77,7 +96,7 @@
   overflow: auto;
   padding: 18px;
   min-width: 0;
-  background: white;
+  background: var(--surface);
   overflow-wrap: anywhere;
 }
 .wd-library {
@@ -94,7 +113,7 @@
   cursor: grab;
 }
 .wd-library button svg:first-child {
-  color: var(--blue);
+  color: var(--ink);
   flex: none;
 }
 .wd-library button svg:last-child:not(:only-child) {
@@ -109,11 +128,8 @@
   padding-left: 6px;
 }
 .wd-heading {
-  font-size: 11px;
-  color: var(--mute);
-  font-weight: 700;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-size: 14px;
+  font-weight: 640;
   margin: 20px 0 10px;
   border-top: 1px solid var(--line);
   padding-top: 18px;
@@ -126,7 +142,7 @@
 .wd-graph {
   min-width: 0;
   min-height: 0;
-  background: #f7f9fc;
+  background: var(--ground);
   position: relative;
 }
 .wd-properties,
@@ -151,14 +167,11 @@
 .wd input,
 .wd select,
 .wd textarea {
-  font:
-    400 13px/1.45 "Inter Variable",
-    system-ui,
-    sans-serif;
+  font: 400 13px/1.45 var(--face);
   color: inherit;
-  border: 1px solid #ced5e2;
-  background: white;
-  border-radius: 7px;
+  border: 1px solid var(--control);
+  background: var(--surface);
+  border-radius: 6px;
   padding: 8px 10px;
   width: 100%;
   min-width: 0;
@@ -179,22 +192,22 @@
 .wd-route > div {
   display: flex;
   justify-content: space-between;
-  background: #f3f5fb;
-  border-radius: 7px;
+  background: var(--raised);
+  border-radius: 6px;
   margin-bottom: 7px;
 }
 .wd-route button {
   min-width: 0;
   text-align: left;
   background: transparent;
-  color: var(--blue);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .wd-route button:last-child {
   flex: none;
 }
 .wd-route button:hover {
-  background: #e6ebfa;
+  background: var(--wash);
 }
 .wd summary {
   cursor: pointer;
@@ -202,7 +215,7 @@
   color: var(--mute);
 }
 .wd-delete {
-  color: #aa3434;
+  color: var(--bad);
   margin-top: 10px;
 }
 .wd-bottom {
@@ -212,10 +225,10 @@
   padding-block: 4px;
 }
 .wd-bottom button {
-  color: #17644d;
+  color: var(--good);
 }
 .wd-bottom .wd-warn {
-  color: #954803;
+  color: var(--warn);
 }
 .wd-switch {
   display: none;
@@ -237,12 +250,6 @@
   .wd-tools button {
     justify-content: center;
     width: 100%;
-  }
-  nav {
-    gap: 0;
-  }
-  nav button svg {
-    display: none;
   }
   .wd-switch {
     display: flex;
@@ -296,10 +303,6 @@
   }
 }
 @media (max-width: 370px) {
-  nav button {
-    font-size: 11px;
-    padding-inline: 2px;
-  }
   .wd-tools button svg {
     display: none;
   }

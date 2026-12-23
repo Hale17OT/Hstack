@@ -49,7 +49,7 @@ const icons = {
   end: Square,
 };
 const title = (s) => s[0].toUpperCase() + s.slice(1);
-const stepName = (n, i) => i + 1 + " · " + (n.label.trim() || title(n.type));
+const stepName = (n, i) => i + 1 + ". " + (n.label.trim() || title(n.type));
 
 function Inspector({ draft, node, select, edit, remove, connect, disconnect }) {
   const outgoing = draft.edges.filter((e) => e.source === node?.id);
@@ -167,7 +167,7 @@ function Inspector({ draft, node, select, edit, remove, connect, disconnect }) {
                   return (
                     <div key={e.id}>
                       <button onClick={() => select(e.target)}>
-                        {title(route)} →{" "}
+                        {title(route)}:{" "}
                         {i < 0 ? "Missing step" : stepName(draft.nodes[i], i)}
                       </button>
                       <button
@@ -539,11 +539,13 @@ export default function Designer({
       </div>
       <div className="wd-bottom">
         <span>
-          {draft.nodes.length} {draft.nodes.length === 1 ? "step" : "steps"} ·{" "}
+          {draft.nodes.length} {draft.nodes.length === 1 ? "step" : "steps"},{" "}
           {draft.edges.length} {draft.edges.length === 1 ? "link" : "links"}
         </span>
         <span>
-          {onRun ? "Draft stored in browser" : "Design only · Browser storage"}
+          {onRun
+            ? "Drafts are saved in this browser"
+            : "Drafts are saved in this browser. To run one, start Studio with npm run execute."}
         </span>
         <button
           onClick={() => setPane(pane === "Checks" ? "Inspect" : "Checks")}

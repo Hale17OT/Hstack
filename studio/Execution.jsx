@@ -196,7 +196,11 @@ function LaunchReview({ payload, project, provider }) {
             </div>
             <div>
               <dt>Minimum per reviewer</dt>
-              <dd>{payload.targetScore ? payload.targetScore + "/10" : "Unanimous approval only"}</dd>
+              <dd>
+                {payload.targetScore
+                  ? payload.targetScore + "/10"
+                  : "Unanimous approval only"}
+              </dd>
             </div>
           </>
         )}
@@ -221,7 +225,7 @@ function LaunchReview({ payload, project, provider }) {
                     <dd>
                       {[node.model, node.effort, node.account]
                         .filter(Boolean)
-                        .join(" · ")}
+                        .join(", ")}
                     </dd>
                     {node.assignment && <dd>{node.assignment}</dd>}
                     {node.condition && <dd>{node.condition}</dd>}
@@ -329,7 +333,9 @@ export function LaunchDialog({ draft, connected, onClose, onStarted }) {
           tool: fields.tool,
           destination: fields.destination.trim(),
           writer: fields.writer,
-          ...(fields.targetScore && { targetScore: Number(fields.targetScore) }),
+          ...(fields.targetScore && {
+            targetScore: Number(fields.targetScore),
+          }),
         }),
       },
     });
@@ -414,7 +420,7 @@ export function LaunchDialog({ draft, connected, onClose, onStarted }) {
                   setError("");
                 }}
               >
-                I checked T3 · Clear attempt
+                I checked T3. Clear this attempt
               </button>
             </>
           )}
@@ -482,7 +488,7 @@ export function LaunchDialog({ draft, connected, onClose, onStarted }) {
                 <option value="">Choose project…</option>
                 {projects.map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.title} · {item.root}
+                    {item.title} ({item.root})
                   </option>
                 ))}
               </select>
@@ -759,8 +765,8 @@ export function ManageDialog({ run, live, onClose }) {
   return (
     <Sheet id="manage-heading" title="Manage run" busy={busy} onClose={onClose}>
       <p className="execution-run-label">
-        {run.title} · {run.project || run.id} · {run.status}
-        {run.project && <small> · {run.id}</small>}
+        {run.title}, {run.project || run.id}, {run.status}
+        {run.project && <small> ({run.id})</small>}
       </p>
       {active && !live && (
         <p role="status">

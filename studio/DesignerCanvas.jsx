@@ -20,7 +20,7 @@ import {
   Square,
   UserCheck,
 } from "lucide-react";
-import { modelName } from "./ui";
+import { family, modelName } from "./models.js";
 import { routes } from "./workflow.js";
 import "./designerCanvas.css";
 
@@ -40,15 +40,17 @@ const icons = {
   approval: UserCheck,
   end: Square,
 };
+const good = "var(--good)";
+const bad = "var(--bad)";
 const colors = {
-  next: "#647aa2",
-  branch: "#5446ba",
-  yes: "#107453",
-  no: "#b43748",
-  pass: "#107453",
-  changes: "#a45814",
-  approve: "#107453",
-  reject: "#b43748",
+  next: "var(--edge)",
+  branch: "var(--edge)",
+  yes: good,
+  no: bad,
+  pass: good,
+  changes: "var(--warn)",
+  approve: good,
+  reject: bad,
 };
 
 function Stage({ data }) {
@@ -69,7 +71,12 @@ function Stage({ data }) {
       <div className="designer-kind">
         <Icon size={16} aria-hidden="true" />
         {type}
-        {detail && <span>{detail}</span>}
+        {detail && (
+          <span>
+            {model && <i className="swatch" data-model={family(model)} />}
+            {detail}
+          </span>
+        )}
       </div>
       <strong>{label || type}</strong>
       {outputs.map((route, i) => (
@@ -347,7 +354,7 @@ export default function DesignerCanvas({
       fitView={!startClose}
       fitViewOptions={fit}
     >
-      <Background gap={20} size={1.1} color="#c9d2e2" />
+      <Background gap={20} size={1.2} color="var(--line)" />
       <Controls
         orientation="horizontal"
         showInteractive={false}

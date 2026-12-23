@@ -1,13 +1,5 @@
 import { links } from "./timeline.js";
 
-const running = new Set([
-  "running",
-  "starting",
-  "preparing",
-  "waiting",
-  "pending",
-  "queued",
-]);
 const failures = new Set([
   "failed",
   "interrupted",
@@ -22,15 +14,8 @@ function timestamp(value) {
   return Number.isFinite(ms) ? ms : null;
 }
 
-export function needsClock(steps) {
-  return steps.some(
-    (step) =>
-      !step.end && running.has(step.status) && timestamp(step.start) !== null,
-  );
-}
-
-function frame(steps, time, live) {
-  const cutoff = live ? null : timestamp(time);
+function frame(steps, time) {
+  const cutoff = timestamp(time);
   return steps
     .flatMap((step, index) => {
       const start = timestamp(step.start);
@@ -41,11 +26,14 @@ function frame(steps, time, live) {
         {
           id: step.id,
           label: step.label || "Step",
+          name: step.name,
+          turn: step.turn,
           parentId: step.parentId,
           continuationId: step.continuationId,
           role: step.assignment?.role,
           status: resultHidden ? "running" : step.status || "unknown",
           summary: resultHidden ? null : step.summary,
+          failure: resultHidden ? null : step.failure,
           verdict: resultHidden ? null : step.verdict,
           revision: resultHidden ? null : step.revision,
           attempts: resultHidden ? null : step.attempts,
@@ -59,7 +47,6 @@ function frame(steps, time, live) {
             resultHidden || start === null || end === null || end < start
               ? null
               : end,
-          ongoing: resultHidden || (!step.end && running.has(step.status)),
         },
       ];
     })
@@ -67,51 +54,6 @@ function frame(steps, time, live) {
       (a, b) =>
         (a.start ?? Infinity) - (b.start ?? Infinity) || a.index - b.index,
     );
-}
-
-function intervals(rows, time, live, now) {
-  const ends = [];
-  const bars = [];
-  const untimed = [];
-  const cutoff = live ? now : timestamp(time);
-  let right = null;
-  for (const row of rows) {
-    if (row.start === null) {
-      untimed.push(row);
-      continue;
-    }
-    const until =
-      row.end ??
-      (row.ongoing && cutoff !== null
-        ? Math.max(row.start, cutoff)
-        : row.start);
-    let lane = ends.findIndex(
-      ({ end, start }) => end <= row.start && start < row.start,
-    );
-    if (lane === -1) lane = ends.length;
-    ends[lane] = { start: row.start, end: row.ongoing ? Infinity : until };
-    right = Math.max(right ?? until, until);
-    bars.push({
-      ...row,
-      lane,
-      until,
-      duration: row.end === null ? null : row.end - row.start,
-    });
-  }
-  const origin = bars[0]?.start ?? null;
-  const span =
-    origin === null
-      ? 0
-      : Math.max(right, live ? right : (cutoff ?? right)) - origin;
-  const lanes = ends.map(() => []);
-  for (const bar of bars) {
-    lanes[bar.lane].push({
-      ...bar,
-      offset: span ? (100 * (bar.start - origin)) / span : 0,
-      width: span ? (100 * (bar.until - bar.start)) / span : 0,
-    });
-  }
-  return { lanes, origin, span, untimed };
 }
 
 const helperStep = /-(?:route|codex-account|check-account)$/;
@@ -152,7 +94,7 @@ function reviewStage(row) {
       "Recheck",
     ],
     [/^synthesize-r\d+(?:-opus)?$/, "Proposal"],
-    [/^vote-(?:astra|fable|opus)-r?\d+$/, "Vote"],
+    [/^vote-(?:astra|fable|opus|neon)-r?\d+$/, "Vote"],
   ]) {
     if (pattern.test(name)) return stage;
   }
@@ -349,10 +291,9 @@ function breakdown(rows, field) {
   );
 }
 
-export function buildInsights(steps, { time, live = false, now = null } = {}) {
-  const rows = frame(steps, time, live);
+export function buildInsights(steps, { time } = {}) {
+  const rows = frame(steps, time);
   return {
-    timeline: intervals(rows, time, live, now),
     reviews: reviewTrace(rows),
     recoveries: recoveryTrace(rows, steps),
     breakdowns: {

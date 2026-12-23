@@ -11,11 +11,21 @@ const capacity = [
 const models = [
   "gpt-6.2-sol",
   "gpt-6.3-astra",
-  "claude-opus-5-5",
+  "claude-opus-5-6",
   "gemini-4-neon",
 ];
-function run(workflow, name, day, rows, status = "completed") {
-  const time = (n) => new Date(Date.UTC(2026, 10, day, 10, 0, n)).toISOString();
+export const sampleAccounts = {
+  codex_1: { name: "Codex Account 1", codex: true, enabled: true },
+  codex_2: { name: "Codex Account 2", codex: true, enabled: true },
+  codex_3: { name: "Codex Account 3", codex: true, enabled: true },
+  claudeAgent: { name: "Claude", codex: false, enabled: true },
+  antigravity: { name: "Antigravity", codex: false, enabled: true },
+};
+// Samples stay recent, so every page has something to show. One unit is 20 seconds.
+const loaded = Date.now();
+function run(workflow, name, day, rows, status = "completed", failures = {}) {
+  const start = loaded - (15 - day) * 86400000 + 3600000;
+  const time = (n) => new Date(start + n * 20000).toISOString();
   const steps = rows.map(([id, a, b, m, summary, state = "completed"]) => ({
     id,
     label: title(id),
@@ -26,6 +36,7 @@ function run(workflow, name, day, rows, status = "completed") {
     model: models[m],
     effort: m === 1 ? "high" : "medium",
     kind: "agent",
+    ...(failures[id] && { failure: failures[id] }),
     attribution: { model: "observed", account: "turn", effort: "turn" },
     account: ["codex_1", "codex_2", "claudeAgent", "antigravity"][m],
     capacity: m < 2 ? capacity : [],
@@ -33,14 +44,26 @@ function run(workflow, name, day, rows, status = "completed") {
   return {
     workflow,
     id: "sample-" + day,
-    title: name,
+    title: title(workflow),
+    name,
     status,
     start: time(0),
     end: steps.at(-1).end,
     steps,
   };
 }
+// Child agents carry the title given at delegation, as they do in T3.
+const work = {
+  "UI implementation": ["Build the billing screens", "Implementation"],
+  "API implementation": ["Add the billing endpoints", "Implementation"],
+  "Independent review": ["Review billing screens and API", "Review"],
+  "UI correction": ["Fix focus and empty states", "Fix"],
+  "Review recheck": ["Recheck the two billing fixes", "Recheck"],
+  Implementation: ["Handle duplicate invoice rows", "Implementation"],
+  Review: ["Review the importer change", "Review"],
+};
 export const samples = [
+  liveDelivery(),
   run("project-delivery", "Customer portal redesign", 14, [
     ["Technical plan", 0, 54, 0, "Requirements and architecture recorded."],
     [
@@ -103,7 +126,7 @@ export const samples = [
     12,
     [
       ["Plan", 0, 20, 0, "Plan recorded."],
-      ["Implement", 22, 44, 0, "Account exhausted.", "failed"],
+      ["Implement", 22, 44, 0, undefined, "failed"],
       [
         "Implement fallback 1",
         45,
@@ -114,13 +137,14 @@ export const samples = [
       ["Review", 113, 162, 2, "Export failed for empty invoices.", "failed"],
     ],
     "failed",
+    { Implement: "Usage limit reached" },
   ),
   deliveryRounds(),
   delegation(),
 ];
 
 function deliveryRounds() {
-  const sample = run("task-delivery", "Task Delivery", 11, [
+  const sample = run("task-delivery", "Billing screens and API", 11, [
     ["Start #1", 0, 18, 1],
     ["UI implementation", 5, 74, 0],
     ["API implementation", 7, 61, 1],
@@ -147,6 +171,7 @@ function deliveryRounds() {
         ...step,
         turn,
         capacity: [],
+        ...(parent !== index && named({ id: step.id, parentId: "turn" })),
         parentId: parent === index ? undefined : sample.steps[parent].id,
         continuationId:
           parent === index && index
@@ -157,8 +182,78 @@ function deliveryRounds() {
   };
 }
 
+function named(step) {
+  if (!step.parentId || !work[step.id]) return step;
+  const [name, role] = work[step.id];
+  return { ...step, name, assignment: { name: role, role, topics: [] } };
+}
+
+function liveDelivery() {
+  const minutes = (n) => new Date(loaded - n * 60000).toISOString();
+  const agent = (id, name, role, model, start, end, extra) => ({
+    id,
+    name,
+    label: role + " #" + id,
+    parentId: "parent",
+    kind: "agent",
+    status: end == null ? "running" : "completed",
+    start: minutes(start),
+    end: end == null ? null : minutes(end),
+    model: models[model],
+    effort: "high",
+    account: ["codex_1", "codex_2", "claudeAgent", "antigravity"][model],
+    assignment: { name: role, role, topics: [] },
+    attribution: { model: "observed", account: "turn", effort: "selection" },
+    capacity: [],
+    ...extra,
+  });
+  return {
+    id: "sample-live",
+    source: "skill",
+    workflow: "task-delivery",
+    title: "Task Delivery",
+    name: "Offline mode for the field app",
+    project: "Fieldwork",
+    threadId: "demo-Fieldwork",
+    confidence: "confirmed",
+    evidence: "Sample delivery that is still running.",
+    status: "running",
+    start: minutes(52),
+    end: null,
+    steps: [
+      {
+        ...agent("parent", null, "Lead", 2, 52, null),
+        label: "Parent agent",
+        parentId: undefined,
+        assignment: undefined,
+      },
+      agent(
+        "1",
+        "Map every screen that needs data offline",
+        "Research",
+        3,
+        50,
+        41,
+      ),
+      agent("2", "Design the sync and conflict states", "Design", 1, 40, 27),
+      agent(
+        "3",
+        "Build the local store and sync queue",
+        "Implementation",
+        0,
+        26,
+        null,
+      ),
+      agent("4", "Build the conflict screens", "Implementation", 0, 24, null, {
+        account: "codex_3",
+        request: { kind: "question", since: minutes(6) },
+      }),
+    ],
+  };
+}
+
 function delegation() {
-  const sample = run("delegation", "Direct delegation", 10, [
+  const sample = run("delegation", "Check the invoice importer", 10, [
     ["Parent", 0, 90, 1],
     ["Implementation", 5, 45, 0, undefined, "failed"],
     ["Review", 50, 85, 2, undefined, "interrupted"],
@@ -171,10 +266,12 @@ function delegation() {
     confidence: "confirmed",
     evidence: "Recorded child agents.",
     end: sample.steps[0].end,
-    steps: sample.steps.map((s) => ({
-      ...s,
-      capacity: [],
-      parentId: s.id === "Parent" ? null : "Parent",
-    })),
+    steps: sample.steps.map((s) =>
+      named({
+        ...s,
+        capacity: [],
+        parentId: s.id === "Parent" ? null : "Parent",
+      }),
+    ),
   };
 }

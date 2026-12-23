@@ -55,7 +55,7 @@ async function check(width) {
   });
   await page.goto(base + "/?demo#designer");
   await expect(button("Save")).toBeVisible();
-  await expect(button(/^Run/)).toHaveCount(0);
+  await expect(button(/^Run(?!s)/)).toHaveCount(0);
   demo = false;
   await page.goto(base + "/#designer");
   await page
@@ -93,7 +93,9 @@ async function check(width) {
     await click("Find earlier run");
   }
   await expect(button("Manage")).toBeEnabled({ timeout: 15000 });
-  await expect(page.locator(".bar-actions")).toContainText(/waiting/i, {
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(draft.name);
+  await expect(page.locator(".track")).toContainText("Approve release?");
+  await expect(page.locator(".run-meta")).toContainText(/waiting/i, {
     timeout: 10000,
   });
   await click("Manage");
@@ -107,7 +109,7 @@ async function check(width) {
     await click("Review answer");
     await click("Send answer");
   }
-  await expect(page.locator(".bar-actions")).toContainText(
+  await expect(page.locator(".run-meta")).toContainText(
     mobile ? /cancelled/i : /completed/i,
     { timeout: 15000 },
   );
