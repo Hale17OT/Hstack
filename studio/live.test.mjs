@@ -110,7 +110,7 @@ test(
       CREATE TABLE orchestration_v2_projection_messages(message_id,thread_id,run_id,node_id,role,streaming,created_at,updated_at,payload_json,search_text);
       CREATE TABLE orchestration_v2_projection_turn_items(turn_item_id,thread_id,run_id,node_id,type,status,updated_at,payload_json);
       INSERT INTO orchestration_v2_projection_threads(thread_id,title,payload_json,deleted_at)
-        VALUES('thread:1','private text','{}',NULL),('deleted-thread','private text','{}','2026-01-02T00:00:00Z');
+        VALUES('thread:1','Thread title','{}',NULL),('deleted-thread','Thread title','{}','2026-01-02T00:00:00Z');
       INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,status,requested_at,payload_json)
         VALUES ('turn','thread:1','running','2026-01-02T00:00:00Z','{}');
       INSERT INTO orchestration_v2_projection_subagents(subagent_id,thread_id,run_id,status,started_at,payload_json,origin,child_thread_id)
@@ -134,19 +134,19 @@ test(
     assert.equal(live.hasMore, false);
     assert.doesNotMatch(
       JSON.stringify(live),
-      /private text|deleted-thread|\.\.\/PRIVATE/,
+      /secret request|deleted-thread|\.\.\/PRIVATE/,
     );
     db.exec(
       `UPDATE orchestration_v2_projection_subagents SET status='interrupted', completed_at='2026-01-02T00:01:00Z';
        INSERT INTO orchestration_v2_projection_messages(thread_id,run_id,role,payload_json)
-       VALUES ('thread:1','turn','user','{"text":"Use $task-delivery for private text"}');`,
+       VALUES ('thread:1','turn','user','{"text":"Use $task-delivery for secret request"}');`,
     );
     const changed = await next();
     assert.equal(changed.runs[0].id, live.runs[0].id);
     assert.equal(changed.runs[0].steps.at(-1).status, "interrupted");
     assert.equal(changed.runs[0].workflow, "task-delivery");
     assert.equal(changed.runs[0].confidence, "inferred");
-    assert.ok(!JSON.stringify(changed).includes("private text"));
+    assert.ok(!JSON.stringify(changed).includes("secret request"));
     db.exec(`
       WITH RECURSIVE history(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM history WHERE i<101)
       INSERT INTO orchestration_v2_projection_runs(run_id,thread_id,status,requested_at,completed_at,payload_json)

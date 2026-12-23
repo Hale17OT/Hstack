@@ -47,6 +47,40 @@ test("old paused Designer runs remain manageable without exposing their draft", 
   assert.ok(!JSON.stringify(runs).includes(privateText));
 });
 
+test("names Designer runs and steps from the draft without its assignments", (t) => {
+  const path = fixture(t);
+  seed(path, ({ run, step }) => {
+    run("draft", "studio-designer", 1, {
+      input: JSON.stringify({
+        task: privateText,
+        draft: JSON.stringify({
+          name: "Release readiness",
+          nodes: [
+            { id: "n1", label: "Approve release?", condition: privateText },
+            { id: "n2", label: "Review-the build", assignment: privateText },
+          ],
+        }),
+      }),
+    });
+    step("draft", "step-n1-v1", undefined, { kind: "ask" });
+    step("draft", "step-n1-v2", undefined, { kind: "ask" });
+    step("draft", "branch-0-n2-v1", { output: privateText });
+    step("draft", "step-gone-v1", undefined);
+  });
+  const { runs } = readRuns(path);
+  assert.equal(runs[0].name, "Release readiness");
+  assert.deepEqual(
+    Object.fromEntries(runs[0].steps.map((s) => [s.id, s.name])),
+    {
+      "step-n1-v1": "Approve release?",
+      "step-n1-v2": "Approve release?, pass 2",
+      "branch-0-n2-v1": "Review-the build",
+      "step-gone-v1": undefined,
+    },
+  );
+  assert.ok(!JSON.stringify(runs).includes(privateText));
+});
+
 test("paginates finished thread runs independently of live and scripted runs", (t) => {
   const path = fixture(t);
   seed(path, ({ db, run }) => {

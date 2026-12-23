@@ -8,6 +8,7 @@ const tables = {
   providerTurns: prefix + "provider_turns",
   projects: "projection_projects",
   workflowSteps: "workflow_steps",
+  requests: prefix + "runtime_requests",
 };
 
 const liveStates = [
@@ -38,11 +39,16 @@ export function newestFirst(a, b) {
   );
 }
 const efforts = new Set(["reasoningEffort", "effort", "thought_level"]);
-const studioWorkflows = new Set([
-  "task-delivery",
-  "project-delivery",
-  "design-studio",
-]);
+export const workflowTitles = {
+  "task-delivery": "Task Delivery",
+  "project-delivery": "Project Delivery",
+  "design-studio": "Design Studio",
+  "creative-studio": "Creative Studio",
+  "pr-delivery": "PR Delivery",
+  "commit-catchup": "Commit Catchup",
+};
+// A delivery can finish by using one of these. They never outrank the main skill.
+export const helperWorkflows = new Set(["pr-delivery", "commit-catchup"]);
 
 function identifier(value) {
   return typeof value === "string" && /^[\w][\w.:-]{0,127}$/.test(value)
@@ -67,6 +73,54 @@ function modelId(value) {
 function timestamp(value) {
   const time = typeof value === "string" ? Date.parse(value) : NaN;
   return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+// Titles are what T3 already shows for a thread or delegation. Keep them to one
+// bounded line. Prompts and replies are never read for display.
+export function titleText(value) {
+  if (typeof value !== "string") return null;
+  const text = value.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim();
+  return text ? [...text].slice(0, 160).join("") : null;
+}
+
+// Codex names its own subagents with a path such as /root/client_review.
+function agentTitle(value) {
+  const title = titleText(value);
+  const path = /^\/root(?:\/\w+)*\/(\w+)$/.exec(title ?? "");
+  return path
+    ? path[1].replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())
+    : title;
+}
+
+// Provider messages can name accounts, paths and prompts. Only these fixed
+// reasons leave the server.
+const failureReasons = [
+  ["Usage limit reached", /usage limit|rate limit|quota/i],
+  ["Account needs verification", /verify your|VALIDATION_REQUIRED/i],
+  [
+    "Signed out",
+    /refresh token|sign in again|could not authenticate|auth login|unauthorized/i,
+  ],
+  ["Model at capacity", /at capacity|overloaded/i],
+  ["Conversation open in another client", /open in another/i],
+  ["Model not accepted by the provider", /did not accept the model/i],
+  ["Blocked by a provider safety check", /flagged for/i],
+  ["Codex home could not be prepared", /shadow home/i],
+  ["Request timed out", /timed out|timeout/i],
+];
+const failureClasses = {
+  usage_limit: "Usage limit reached",
+  permission_error: "Permission refused by the provider",
+  transport_error: "Connection to the provider was lost",
+  provider_error: "Provider error",
+};
+export function failureReason(kind, message, code) {
+  if (kind === "usage_limit") return failureClasses.usage_limit;
+  const text = [message, code].filter((v) => typeof v === "string").join(" ");
+  return (
+    failureReasons.find(([, pattern]) => pattern.test(text))?.[0] ??
+    (Object.hasOwn(failureClasses, kind ?? "") ? failureClasses[kind] : null)
+  );
 }
 
 function field(alias, path) {
@@ -272,8 +326,8 @@ function skillReader(db, columns, cache) {
           ? shellSkills(candidate)
           : [readSkillPath(candidate)];
       for (const slug of slugs.filter(Boolean)) {
-        if (!studioWorkflows.has(slug)) continue;
-        const rank = Number(confirmed);
+        if (!Object.hasOwn(workflowTitles, slug)) continue;
+        const rank = Number(confirmed) * 2 + Number(!helperWorkflows.has(slug));
         const prior = skills.get(run_id);
         if (prior?.rank === rank && prior.workflow !== slug) {
           skills.set(run_id, { rank, ambiguous: true });
@@ -323,24 +377,30 @@ function selection(columns, alias) {
     ${accountOf(columns, alias)} AS account`;
 }
 
-// Delegation titles can contain private task text. Only emit vocabulary below.
+// Roles and focus areas are a fixed vocabulary, so labels stay safe to export.
 const actions = [
   ["Recheck", /\bre[- ]?(?:check|review|verify|test)\b/i],
-  ["Review", /\b(?:review(?:er|ing)?|audit|critique|inspect|assessment)\b/i],
-  ["Fix", /\b(?:fix(?:es|ing)?|repair|correct|resolve|patch)\b/i],
+  [
+    "Review",
+    /\b(?:review(?:er|ing)?|votes?|audit|critique|critic|inspect|assessment)\b/i,
+  ],
+  [
+    "Fix",
+    /\b(?:fix(?:es|ing)?|repair|correct|resolve|patch|revise|reconcile)\b/i,
+  ],
   [
     "Implementation",
-    /\b(?:implement(?:ation|ing)?|build|wire|integrate|add|create|update|refactor|connect)\b/i,
+    /\b(?:implement(?:ation|ing)?|(?:re)?build|wire|integrate|add|create|update|refactor|connect|generate|generator|illustrator|speed up)\b|^(?:model|sculpt|craft|forge|rig)\b/i,
   ],
   [
     "Testing",
-    /\b(?:qa|tests?|testing|verify|verification|validate|validation|regression)\b/i,
+    /\b(?:qa|tests?|testing|verify|verification|validate|validation|regression|check|confirm|exercise)\b/i,
   ],
-  ["Planning", /\b(?:plan|planning|architecture|roadmap)\b/i],
+  ["Planning", /\b(?:plan|planning|architecture|roadmap|synthesize|triage)\b/i],
   ["Design", /\b(?:design|redesign|concept|spec|mockup|wireframe)\b/i],
   [
     "Research",
-    /\b(?:research|explore|investigate|analyze|analyse|trace|diagnose|discovery)\b/i,
+    /\b(?:research|explore|investigate|analy[sz]e|analysis|trace|diagnose|discovery|read|compare|comparison|map|find)\b/i,
   ],
 ];
 const areas = [
@@ -421,7 +481,9 @@ function readChildren(db, columns, parentIds) {
       SELECT d.run_id FROM ${tables.runs} d
       WHERE d.thread_id = s.child_thread_id AND (
         ${task} = s.subagent_id OR (
-          d.ordinal = 1 AND ${task} IS NULL AND d.requested_at = s.started_at
+          d.ordinal = 1 AND ${task} IS NULL
+          -- T3 records the child and its first turn a few milliseconds apart.
+          AND abs(julianday(d.requested_at) - julianday(s.started_at)) * 86400 < 2
         )
       )
       ORDER BY (d.ordinal = 1), d.ordinal DESC LIMIT 1
@@ -457,7 +519,12 @@ function step(row, id, label) {
     label,
     kind: "agent",
     attempts: timestamp(row.started_at) ? 1 : 0,
-    status: statuses.has(row.status) ? row.status : "unknown",
+    status: statuses.has(row.status)
+      ? row.status
+      : // A provider's own subagent reports idle once its turn has finished.
+        row.status === "idle" && timestamp(row.completed_at)
+        ? "completed"
+        : "unknown",
     start: timestamp(row.started_at),
     end: timestamp(row.completed_at),
     model:
@@ -475,6 +542,90 @@ function step(row, id, label) {
     capacity: [],
     summary: null,
   };
+}
+
+// Read reasons for failed steps only. An error that T3 recovered from is not
+// the cause of a failure.
+function readFailures(db, columns, threadIds) {
+  const errors = new Map();
+  if (
+    !threadIds.length ||
+    !has(
+      columns.items,
+      "thread_id",
+      "run_id",
+      "type",
+      "status",
+      "updated_at",
+      "payload_json",
+    )
+  )
+    return () => null;
+  const rows = db
+    .prepare(
+      `
+    SELECT i.thread_id, i.run_id, i.updated_at,
+      ${field("i", "failure.class")} AS kind,
+      substr(${field("i", "failure.message")}, 1, 400) AS message,
+      ${field("i", "failure.code")} AS code
+    FROM json_each(?) j
+    CROSS JOIN ${tables.items} i ON i.thread_id = j.value
+    WHERE i.type = 'error' AND i.status IN ('failed', 'interrupted')
+    ORDER BY i.updated_at DESC
+  `,
+    )
+    .all(JSON.stringify([...new Set(threadIds)]));
+  for (const { thread_id, run_id, updated_at, kind, message, code } of rows) {
+    const reason = failureReason(kind, message, code);
+    if (!reason) continue;
+    if (!errors.has(thread_id)) errors.set(thread_id, []);
+    errors
+      .get(thread_id)
+      .push({ run: run_id, time: Date.parse(updated_at), reason });
+  }
+  // A child can take several turns before it stops, so match on its own time
+  // span. A main turn has an exact run ID.
+  return (thread, match) =>
+    errors
+      .get(thread)
+      ?.find(({ run, time }) =>
+        match.run
+          ? run === match.run
+          : time >= Date.parse(match.start) &&
+            time <= Date.parse(match.end) + 5000,
+      )?.reason ?? null;
+}
+
+// Only open requests matter. The request text itself stays in T3.
+function markRequests(db, columns, runs) {
+  if (
+    !runs.length ||
+    !has(columns.requests, "thread_id", "kind", "status", "created_at")
+  )
+    return;
+  const open = new Map(
+    db
+      .prepare(
+        `SELECT thread_id, kind, created_at FROM ${tables.requests}
+         WHERE status = 'pending' ORDER BY created_at DESC`,
+      )
+      .all()
+      .map((row) => [row.thread_id, row]),
+  );
+  if (!open.size) return;
+  for (const run of runs) {
+    for (const step of run.steps) {
+      if (!isLive(step)) continue;
+      const request = open.get(step.parentId ? step.threadId : run.threadId);
+      if (!request) continue;
+      step.request = {
+        kind:
+          { user_input: "question", auth_refresh: "sign-in" }[request.kind] ??
+          "approval",
+        since: timestamp(request.created_at),
+      };
+    }
+  }
 }
 
 // Only explicit references join turns. A thread can contain many independent requests.
@@ -654,6 +805,7 @@ export function readThreads(
     SELECT r.run_id,
       ${selection(columns.runs, "r")},
       ${providerModel(columns.providerTurns, "r")} AS executed_model,
+      ${columns.threads.has("title") ? "t.title" : "NULL"} AS thread_title,
       ${hasProjects ? "p.title" : "NULL"} AS project
     FROM json_each(?) j
     CROSS JOIN ${tables.runs} r ON r.run_id = j.value
@@ -676,6 +828,22 @@ export function readThreads(
     const metadata = new Map(
       parents.all(JSON.stringify(parentIds)).map((row) => [row.run_id, row]),
     );
+    const unsuccessful = (row) =>
+      ["failed", "interrupted"].includes(row.status);
+    const failureOf = readFailures(
+      db,
+      columns,
+      [
+        ...selected
+          .flat()
+          .filter(unsuccessful)
+          .map((row) => row.thread_id),
+        ...[...children.values()]
+          .flat()
+          .filter(unsuccessful)
+          .map((row) => row.child_thread_id),
+      ].filter(Boolean),
+    );
     function buildTurn(row) {
       row = { ...row, ...metadata.get(row.run_id) };
       const childRows = children.get(row.run_id) ?? [];
@@ -683,13 +851,24 @@ export function readThreads(
 
       const parent = step(row, "parent", "Parent agent");
       parent.start ??= timestamp(row.requested_at);
+      const failure =
+        unsuccessful(row) && failureOf(row.thread_id, { run: row.run_id });
+      if (failure) parent.failure = failure;
       const childSteps = childRows.map((child, i) => {
-        const assignment = purpose(child.assignment_title);
+        const assignment = purpose(agentTitle(child.assignment_title));
+        const childFailure =
+          unsuccessful(child) &&
+          failureOf(child.child_thread_id, {
+            start: child.started_at,
+            end: child.completed_at,
+          });
         const label = assignment
           ? `${assignment.name} #${i + 1}`
           : `Child agent ${i + 1}`;
         return {
           ...step(child, `child:${child.subagent_id}`, label),
+          name: agentTitle(child.assignment_title),
+          ...(childFailure && { failure: childFailure }),
           assignment,
           parentId: parent.id,
           threadId: projectionId(child.child_thread_id),
@@ -714,11 +893,9 @@ export function readThreads(
         evidence:
           skill?.evidence ?? "Child agents recorded by T3 for this turn",
         source: skill ? "skill" : "delegation",
-        title: skill
-          ? skill.workflow
-              .replaceAll("-", " ")
-              .replace(/^./, (letter) => letter.toUpperCase())
-          : "Delegation",
+        // The export uses title. The dashboard prefers the thread's own name.
+        title: skill ? workflowTitles[skill.workflow] : "Delegation",
+        name: titleText(row.thread_title),
         status: activeChild && !isLive(parent) ? "running" : parent.status,
         start: parent.start,
         end: isLive(parent) ? null : end,
@@ -757,6 +934,7 @@ export function readThreads(
     found += rows.length;
     finished.push(...rows);
   }
+  markRequests(db, columns, live);
   finished.sort(newestFirst);
   return {
     runs: live.concat(finished.slice(0, limit)),

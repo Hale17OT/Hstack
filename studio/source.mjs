@@ -1,18 +1,22 @@
-﻿import { DatabaseSync } from "node:sqlite";
+import { DatabaseSync } from "node:sqlite";
 
 import {
+  helperWorkflows,
   isLive,
   newestFirst,
   readThreads,
   threadHistoryPageSize,
+  titleText,
+  workflowTitles,
 } from "./threads.mjs";
 
-const titles = {
-  "task-delivery": "Task Delivery",
-  "project-delivery": "Project Delivery",
-  "design-studio": "Design Studio",
-  "studio-designer": "Designer workflow",
-};
+const titles = { ...workflowTitles, "studio-designer": "Designer workflow" };
+const skillNames = Object.keys(workflowTitles).join("|");
+const skillCall = new RegExp(
+  String.raw`(?:^\s*|\b(?:use|using|via|with|invoke|apply|run)\s+(?:the\s+)?)\$(?:${skillNames})(?![\w-])`,
+  "i",
+);
+const skillMention = new RegExp(String.raw`\$(${skillNames})(?![\w-])`, "gi");
 
 // Design Studio routes these actors directly instead of writing route plans.
 const designModels = {
@@ -111,7 +115,11 @@ function decisionSummary(row, result, run) {
       ? ` ${result.revision}`
       : "";
     if (run.workflow === "design-studio" && run.version >= 6) {
-      if (!Number.isFinite(result.score) || result.score < 1 || result.score > 10)
+      if (
+        !Number.isFinite(result.score) ||
+        result.score < 1 ||
+        result.score > 10
+      )
         return "Invalid score";
       revision += ` (${result.score}/10)`;
       if (result.score < run.targetScore) return `Below target${revision}`;
@@ -146,7 +154,22 @@ function decisionSummary(row, result, run) {
   return null;
 }
 
-function readSteps(rows, run) {
+// Only the draft and step names leave the server. Assignments stay in T3.
+function draftNames(value) {
+  const draft = parseResult(value);
+  const nodes = Array.isArray(draft?.nodes) ? draft.nodes : [];
+  return {
+    name: titleText(draft?.name),
+    steps: new Map(nodes.map((node) => [node?.id, titleText(node?.label)])),
+  };
+}
+function draftStepName(name, steps) {
+  const [, id, visit] = /^(?:step|branch-\d+)-(.+)-v(\d+)$/.exec(name) ?? [];
+  const label = steps.get(id);
+  return label && (visit > 1 ? `${label}, pass ${visit}` : label);
+}
+
+function readSteps(rows, run, names) {
   const results = new Map(
     rows.map((row) => [row.name, parseResult(row.result_json)]),
   );
@@ -173,10 +196,13 @@ function readSteps(rows, run) {
       /^(?:vote|pitch)-(astra|opus|fable|neon)(?:-|$)/.exec(name)?.[1] ??
       (selectedAccount ? "astra" : null);
     const design =
-      run.workflow === "design-studio" && [4, 6, 7].includes(run.version) && actor
+      run.workflow === "design-studio" &&
+      [4, 6, 7].includes(run.version) &&
+      actor
         ? {
             ...designModels[actor],
-            ...(actor === "opus" && run.version >= 7 && { model: "claude-opus-5-6" }),
+            ...(actor === "opus" &&
+              run.version >= 7 && { model: "claude-opus-5-6" }),
             instanceId:
               selectedAccount?.instanceId ?? designModels[actor].instanceId,
             options: [{ id: "effort", value: "high" }],
@@ -205,8 +231,10 @@ function readSteps(rows, run) {
     const capacity = capacityOf(
       routeStep ? result?.capacity : selectionStep ? [selectedAccount] : [],
     );
+    const stepName = draftStepName(name, names);
     return {
       id: name,
+      ...(stepName && { name: stepName }),
       label: name
         .replaceAll("-", " ")
         .replace(/^./, (letter) => letter.toUpperCase()),
@@ -292,24 +320,18 @@ function classifyRequests(db, runs) {
         /\b(?:no|not|never|avoid|skip|without|instead\s+of|rather\s+than|neither|nor|\w+n['’]t)\b/i.test(
           clause,
         );
-      if (
-        !negated &&
-        !/(?:^\s*|\b(?:use|using|via|with|invoke|apply|run)\s+(?:the\s+)?)\$(?:task-delivery|project-delivery|design-studio)(?![\w-])/i.test(
-          clause,
-        )
-      )
-        continue;
+      if (!negated && !skillCall.test(clause)) continue;
       const target = negated ? evidence.negated : evidence.requested;
-      for (const match of clause.matchAll(
-        /\$(task-delivery|project-delivery|design-studio)(?![\w-])/gi,
-      ))
+      for (const match of clause.matchAll(skillMention))
         target.add(match[1].toLowerCase());
     }
     requests.set(run, evidence);
   }
   for (const [run, { requested, negated }] of requests) {
-    if (requested.size !== 1) continue;
-    const [workflow] = requested;
+    const main = [...requested].filter((name) => !helperWorkflows.has(name));
+    const matches = main.length ? main : [...requested];
+    if (matches.length !== 1) continue;
+    const [workflow] = matches;
     if (negated.has(workflow)) continue;
     Object.assign(run, {
       source: "skill",
@@ -351,7 +373,9 @@ export function readRuns(path, skillCache, limit = threadHistoryPageSize) {
         CASE WHEN json_valid(input_json)
           THEN json_extract(input_json, '$.parentProviderInstanceId') END AS parent,
         CASE WHEN json_valid(input_json)
-          THEN json_extract(input_json, '$.targetScore') END AS targetScore
+          THEN json_extract(input_json, '$.targetScore') END AS targetScore,
+        CASE WHEN workflow = 'studio-designer' AND json_valid(input_json)
+          THEN json_extract(input_json, '$.draft') END AS draft
       FROM workflow_runs
       WHERE workflow IN ('task-delivery', 'project-delivery', 'design-studio', 'studio-designer')
         AND engine_tag = workflow || '@' || version)
@@ -400,26 +424,30 @@ export function readRuns(path, skillCache, limit = threadHistoryPageSize) {
       ORDER BY s.started_at, s.rowid
     `);
 
-    const scripted = runs.map((run) => ({
-      source: "workflow",
-      project: /^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,79}$/u.test(run.project ?? "")
-        ? run.project
-        : null,
-      confidence: "confirmed",
-      id: run.run_id,
-      workflow: run.workflow,
-      // Delivery workflows can set the stored title to the full task brief.
-      title: titles[run.workflow],
-      status: run.status,
-      start: timestamp(run.started_at),
-      end: timestamp(run.ended_at),
-      parent: identifier(run.parent),
-      steps: readSteps(steps.all(run.run_id), run),
-    }));
+    const scripted = runs.map((run) => {
+      const names = draftNames(run.draft);
+      return {
+        source: "workflow",
+        project: /^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,79}$/u.test(
+          run.project ?? "",
+        )
+          ? run.project
+          : null,
+        confidence: "confirmed",
+        id: run.run_id,
+        workflow: run.workflow,
+        // Delivery workflows can set the stored title to the full task brief.
+        title: titles[run.workflow],
+        ...(names.name && { name: names.name }),
+        status: run.status,
+        start: timestamp(run.started_at),
+        end: timestamp(run.ended_at),
+        parent: identifier(run.parent),
+        steps: readSteps(steps.all(run.run_id), run, names.steps),
+      };
+    });
     const { runs: threads, hasMore } = readThreads(db, skillCache, limit);
     classifyRequests(db, threads);
-    for (const run of threads)
-      if (run.source === "skill") run.title = titles[run.workflow];
     return {
       runs: scripted
         .concat(threads)

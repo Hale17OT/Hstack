@@ -47,7 +47,7 @@ function fixture(t) {
 
 function run(db, id, thread, overrides = {}) {
   db.prepare(
-    `INSERT OR IGNORE INTO ${prefix}threads VALUES (?, 'project', NULL, 'PRIVATE-TITLE')`,
+    `INSERT OR IGNORE INTO ${prefix}threads VALUES (?, 'project', NULL, 'Thread title')`,
   ).run(thread);
   const {
     ordinal = 1,
@@ -188,14 +188,15 @@ test("uses completed skill evidence, prioritizes explicit invocation, and keeps 
   );
 });
 
-test("labels child purpose without sending private titles or prompts", (t) => {
+test("sends titles as names, keeps export labels generic and never sends prompts", (t) => {
   const db = fixture(t);
   run(db, "turn", "parent");
   for (const [id, title] of [
-    ["a", "Implement UI layout PRIVATE"],
-    ["b", "Review API fixes PRIVATE"],
-    ["c", "Fix review findings PRIVATE"],
-    ["d", "PRIVATE"],
+    ["a", "Implement UI layout"],
+    ["b", "Review API fixes"],
+    ["c", "Fix review findings"],
+    ["p", "/root/client_brief_review"],
+    ["z", "Odd\n  title\u0007 " + "x".repeat(300)],
   ]) {
     child(db, id, "turn", "parent", null, "completed", end);
     db.prepare(
@@ -205,9 +206,122 @@ test("labels child purpose without sending private titles or prompts", (t) => {
   const [result] = read(db);
   assert.deepEqual(
     result.steps.slice(1).map((s) => s.label),
-    ["UI implementation #1", "API review #2", "Fix #3", "Child agent 4"],
+    [
+      "UI implementation #1",
+      "API review #2",
+      "Fix #3",
+      "Review #4",
+      "Child agent 5",
+    ],
   );
+  assert.equal(result.name, "Thread title");
+  assert.equal(result.title, "Delegation");
+  assert.deepEqual(
+    result.steps.slice(1, 5).map((s) => s.name),
+    [
+      "Implement UI layout",
+      "Review API fixes",
+      "Fix review findings",
+      "Client brief review",
+    ],
+  );
+  assert.match(result.steps[5].name, /^Odd title x+$/);
+  assert.equal(result.steps[5].name.length, 160);
   assert.doesNotMatch(JSON.stringify(result), /PRIVATE/);
+});
+
+test("reports fixed failure reasons without provider messages", (t) => {
+  const db = fixture(t);
+  run(db, "turn", "parent");
+  const failures = [
+    ["limit", { class: "usage_limit", message: "PRIVATE plan" }, "failed"],
+    [
+      "auth",
+      { class: "provider_error", message: "PRIVATE refresh token revoked" },
+      "failed",
+    ],
+    ["odd", { class: "made_up", message: "PRIVATE" }, "failed"],
+    [
+      "recovered",
+      { class: "transport_error", message: "PRIVATE" },
+      "completed",
+    ],
+  ];
+  for (const [id, failure, status] of failures) {
+    run(db, id + "-run", id + "-thread", { delegatedTaskId: id });
+    child(db, id, "turn", "parent", id + "-thread", "failed", end);
+    // The delegation and its first turn are never recorded at one instant.
+    db.prepare(
+      `UPDATE ${prefix}runs SET requested_at = ?, payload_json = json_remove(payload_json, '$.delegatedTaskId') WHERE run_id = ?`,
+    ).run("2026-12-13T12:00:00.032Z", id + "-run");
+    item(db, id + "-run", id + "-thread", 1, "error", { failure }, status);
+  }
+  const [result] = read(db);
+  assert.deepEqual(
+    Object.fromEntries(
+      result.steps
+        .slice(1)
+        .map((s) => [s.id.slice("child:".length), s.failure ?? null]),
+    ),
+    {
+      limit: "Usage limit reached",
+      auth: "Signed out",
+      odd: null,
+      recovered: null,
+    },
+  );
+  assert.equal(result.steps[1].attribution.account, "turn");
+  assert.doesNotMatch(JSON.stringify(result), /PRIVATE|made_up/);
+});
+
+test("marks only live steps with an open request, without its contents", (t) => {
+  const db = fixture(t);
+  db.exec(`CREATE TABLE ${prefix}runtime_requests (
+    thread_id TEXT, kind TEXT, status TEXT, created_at TEXT, payload_json TEXT
+  )`);
+  run(db, "turn", "parent", { status: "running", completed: null });
+  run(db, "old", "finished");
+  child(db, "a", "turn", "parent", "child-a", "running", null);
+  child(db, "b", "turn", "parent", "child-b", "running", null);
+  child(db, "c", "old", "finished", "child-c", "completed", end);
+  const ask = db.prepare(
+    `INSERT INTO ${prefix}runtime_requests VALUES (?, ?, ?, ?, '{"q":"PRIVATE"}')`,
+  );
+  ask.run("child-a", "user_input", "pending", start);
+  ask.run("child-b", "command", "resolved", start);
+  ask.run("child-c", "command", "pending", start);
+  const rows = read(db);
+  const requests = rows
+    .flatMap((r) => r.steps)
+    .filter((s) => s.request)
+    .map((s) => [s.id, s.request]);
+  assert.deepEqual(requests, [["child:a", { kind: "question", since: start }]]);
+  assert.doesNotMatch(JSON.stringify(rows), /PRIVATE/);
+});
+
+test("a finished native subagent is complete and helper skills never outrank a delivery", (t) => {
+  const db = fixture(t);
+  run(db, "turn", "parent");
+  child(db, "native", "turn", "parent", null, "idle", end);
+  for (const [i, skill] of ["task-delivery", "pr-delivery"].entries())
+    item(db, "turn", "parent", i + 1, "dynamic_tool", {
+      toolName: "Skill",
+      input: { skill },
+    });
+  run(db, "only-helper", "other");
+  item(db, "only-helper", "other", 1, "dynamic_tool", {
+    toolName: "Skill",
+    input: { skill: "commit-catchup" },
+  });
+  const rows = read(db);
+  assert.deepEqual(rows.map((r) => r.workflow).sort(), [
+    "commit-catchup",
+    "task-delivery",
+  ]);
+  assert.equal(
+    rows.find((r) => r.workflow === "task-delivery").steps[1].status,
+    "completed",
+  );
 });
 
 test("joins children by the parent turn and preserves live and completed execution metadata", (t) => {

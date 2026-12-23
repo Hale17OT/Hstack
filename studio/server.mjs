@@ -47,6 +47,39 @@ const environment = await readFile(join(dirname(db), "environment-id"), "utf8")
   .catch(() => "");
 let databaseIdentity, probe;
 
+// Display names only. Settings also hold provider paths and credentials.
+let accounts = {};
+async function readAccounts() {
+  try {
+    const { providerInstances = {} } = await readT3Settings();
+    const names = {
+      codex: "Codex",
+      claudeAgent: "Claude",
+      antigravity: "Antigravity",
+    };
+    accounts = Object.fromEntries(
+      Object.entries(providerInstances)
+        .filter(([id]) => /^[\w][\w.:-]{0,127}$/.test(id))
+        .map(([id, { displayName, driver, enabled } = {}]) => [
+          id,
+          {
+            name:
+              typeof displayName === "string" &&
+              /^[\p{L}\p{N}][\p{L}\p{N} ._()-]{0,39}$/u.test(displayName)
+                ? displayName
+                : (names[driver] ?? id),
+            codex: driver === "codex",
+            enabled: enabled === true,
+          },
+        ]),
+    );
+  } catch {
+    // Keep the last names. Provider IDs remain usable without them.
+  }
+}
+await readAccounts();
+setInterval(readAccounts, 60000).unref();
+
 function threadUrl(threadId) {
   return /^[\w-]+$/.test(environment) && threadId && !/^\.{1,2}$/.test(threadId)
     ? `t3code://threads/${environment}/${encodeURIComponent(threadId)}`
@@ -88,7 +121,12 @@ function poll() {
         (run) =>
           run.source === "workflow" || isLive(run) || ++finished <= limit,
       );
-      data = { runs, hasMore: snapshot.hasMore || finished > limit };
+      data = {
+        runs,
+        hasMore: snapshot.hasMore || finished > limit,
+        accounts,
+        execution: execute,
+      };
     }
     const next = "data: " + JSON.stringify(data) + "\n\n";
     if (next === stream.frame) continue;
